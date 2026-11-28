@@ -27,5 +27,7 @@ echo [4/6] wmi / procs / power
 "%EXE%" power > "%OUT%\admin-power.txt"
 echo [5/6] bench (60 seconds, please do not touch the PC)
 "%EXE%" bench --count 60 --interval 1000 > "%OUT%\admin-bench.txt"
-echo [6/6] done. Results are in %OUT%
+echo [6/6] fps (10 seconds, please run a game in the foreground)
+"%EXE%" fps --seconds 10 > "%OUT%\admin-fps.json"
+echo done. Results are in %OUT%
 pause

@@ -31,6 +31,11 @@ public static partial class Scenes
             () => Page(PageId.Motherboard, configure: keep(null), withMotherboard: false)));
         list.Add(new("detail-gpu-failed", 1280, 860, "GPU の区分が取得失敗", DetailHistoryShots.FailedGpu));
         list.Add(new("detail-cpu-narrow", 1024, 700, "CPU の詳細(最小の窓。右の列が下に回る)", () => Page(PageId.Cpu, configure: keep(null))));
+        list.Add(new("detail-cpu-filter", 1280, 860, "CPU の詳細(「名前で探す」に「core #1」。見出しは行が残る物だけ)",
+            () => Page(PageId.Cpu, configure: keep(null), after: (_, shell) => DetailHistoryShots.PageOf<DetailPage>(shell)?.SetFilter("core #1"))));
+        list.Add(new("detail-cpu-filter-none", 1280, 860, "CPU の詳細(「名前で探す」に合う行が無い)",
+            () => Page(PageId.Cpu, configure: keep(null), after: (_, shell) => DetailHistoryShots.PageOf<DetailPage>(shell)?.SetFilter("fan"))) { AllSkins = false });
+        list.Add(new("detail-gpu-narrow", 1024, 700, "GPU の詳細(最小の窓。長い名前と単位の切れ方)", () => Page(PageId.Gpu, configure: keep(null))) { AllSkins = false });
     }
 }
 

@@ -16,9 +16,10 @@ RigSight is a resident Windows app that shows the state of your PC's CPU, GPU, m
 - **Topology view**: an org-chart style diagram with the motherboard at the top and the CPU, GPUs, memory slots and drives below it. Each box shows the model and live values, and clicking a box opens that category's detail page
 - **10 skins**: Fluent, Gaming, Cockpit, Minimal, Aviation analog, Glass cockpit, High contrast, Nixie tube, HUD and Retro terminal. Switches to High contrast automatically when Windows high contrast is on
 - **Customizable layout**: choose card order, whether a card shows a graph, and which values it shows
-- **Logging and history**: records to CSV (opens in Excel) and graphs up to 7 days back. Add markers, or draw a temperature-versus-fan scatter plot
-- **Alerts**: set a threshold and a duration, and get a tray notification when it is exceeded
+- **Logging and history**: records to CSV (opens in Excel) and graphs up to 7 days back. Drag on the graph to zoom in, and see the minimum, maximum and average of the range in a table. Add markers, or draw a temperature-versus-fan scatter plot
+- **Alerts**: set a threshold and a duration, and get a tray notification when it is exceeded. Past firings are kept in a history list
 - **Resident**: a tray icon that shows a value such as CPU temperature, a mini window, and an in-game overlay with detailed settings for look, units and presets
+- **FPS measurement** (off by default): without touching the game process, counts presented frames from Windows event tracing (ETW) and shows FPS, 1% low and frame time. You can add them as overlay or mini window rows, and use them in logs, history and alerts
 - **Sessions and bottleneck diagnosis**: record one gaming session and see whether the GPU or the CPU was the limit, and whether VRAM or heat was a problem, based on the share of time each condition held
 - **More**: top processes, a sampling interval that follows a laptop's power source, an energy estimate, notices when the hardware configuration changes, storage write history, and image export of graphs
 
@@ -48,7 +49,13 @@ The images are drawn from made-up sensor values, not from a real PC.
 
 Intel CPU temperatures and motherboard fans and voltages cannot be read with normal Windows permissions. RigSight asks for administrator rights each time it starts (you will see a UAC prompt). If you enable start at sign-in, RigSight creates a Task Scheduler task that runs with highest privileges, so the prompt does not appear each time.
 
-RigSight only reads sensors. It has no feature that changes hardware settings, and it does not use the network.
+RigSight only reads sensors. It has no feature that changes hardware settings.
+
+## Network use
+
+By default RigSight does not use the network at all. The only network access is the one below, and it happens only when you turn it on under Settings > About, or when you press the "check now" button.
+
+- **Update check**: reads the list of published releases of this repository from `api.github.com` and tells you if a newer version exists. The only thing it sends is the app name and version (`User-Agent: RigSight/<version>`); nothing that identifies your PC or you. When enabled, it checks at most once a day. It downloads nothing and never updates itself (it only notifies)
 
 ## About PawnIO
 
@@ -65,13 +72,14 @@ PawnIO is a kernel driver. Decide whether to install it with the anti-cheat of t
 - The overlay is a transparent window placed above the game. RigSight never injects into, hooks, reads the memory of, or captures the screen of a game process. As a result, the overlay does not appear over exclusive fullscreen games (play in borderless window mode)
 - Even so, some games' terms of service or anti-cheat systems may object to external overlays or kernel drivers (PawnIO). **Check the terms and anti-cheat policy of each game you play yourself.** RigSight does not guarantee that it works with any game or that your account is safe
 - The top-process list uses a Windows API that does not open handles to other processes
+- FPS measurement (off by default) reads the events Windows itself emits (ETW Present events) and uses only the process ID and the timestamp. It does not open, inject into or hook the game process. It targets Direct3D 9 to 12 games; Vulkan and OpenGL games may not be measured. The target is chosen automatically as the process presenting the most frames (you can list process names to ignore in Settings)
 
 ## About the SmartScreen warning
 
 The released exe is not code-signed, so Windows SmartScreen may show "Windows protected your PC" the first time you run it. To check that the zip you downloaded is the one that was published, compute its SHA-256 in PowerShell and compare it with the `.sha256` file attached to the release.
 
 ```powershell
-Get-FileHash .\RigSight-v0.2.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\RigSight-v0.3.0-win-x64.zip -Algorithm SHA256
 ```
 
 ## Install and run
@@ -108,7 +116,7 @@ The energy figure is an estimate that adds up the CPU and GPU power sensors. It 
 
 ## Status
 
-The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version (v0.2.0), this is what has been verified.
+The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version (v0.3.0), this is what has been verified.
 
 | Area | State |
 |---|---|
@@ -117,6 +125,8 @@ The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version
 | Sensor reading without administrator rights | Verified on the author's desktop PC (Intel CPU + NVIDIA GPU) |
 | Sensor reading as administrator with PawnIO, CPU temperature, motherboard, storage | **Not verified.** A field whose sensor name does not match shows "未設定" (not set), and you can pick the sensor from the screen |
 | Actual behavior of the tray icon, mini window, overlay, hotkeys and start at sign-in | **Not verified** |
+| FPS measurement (reading Windows event tracing as administrator). The calculation and target selection are verified by automated tests | **Not verified.** It has not yet been checked that values appear with a real game |
+| The app itself talking to GitHub for the update check. The decision logic is verified by automated tests and against a real GitHub response | **Not verified** |
 | Laptops, AMD CPUs, AMD and Intel GPUs | **Not verified** |
 
 Known limitations:

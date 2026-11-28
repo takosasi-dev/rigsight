@@ -60,6 +60,9 @@ try {
         if ($names -notcontains "$name/$need") { throw "zip is missing $need" }
     }
     if (-not ($names | Where-Object { $_.StartsWith("$name/licenses/") })) { throw "zip is missing licenses/" }
+    # Native DLLs from the TraceEvent package are not MIT and must not be shipped.
+    $banned = @($names | Where-Object { $_ -match '(?i)/(msdia140|KernelTraceControl)\.dll$' })
+    if ($banned.Count -gt 0) { throw "zip contains a DLL that must not be shipped: $($banned[0])" }
 }
 finally {
     $archive.Dispose()

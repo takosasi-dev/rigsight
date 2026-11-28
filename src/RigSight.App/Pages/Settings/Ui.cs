@@ -61,6 +61,11 @@ internal static class Ui
         head.Margin = new Thickness(0, 0, 0, 8);
         panel.Children.Add(head);
         panel.Children.Add(control);
+        // 読み上げで何の欄か分かるよう、見出しを中の最初の入力の部品の名前にする(名前が無い時だけ。ボタン類は自分の文字で読まれる)
+        if (Overlay.SettingsUi.FirstControl(control) is { } target and not ContentControl && string.IsNullOrEmpty(AutomationProperties.GetName(target)))
+        {
+            AutomationProperties.SetName(target, label);
+        }
         if (hint is not null)
         {
             var h = Caption(hint);

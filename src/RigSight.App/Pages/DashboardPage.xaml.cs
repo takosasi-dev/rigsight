@@ -154,9 +154,9 @@ public partial class DashboardPage : UserControl, IPage
     private void PlaceColumns(double width)
     {
         var both = DashLeftColumn.Children.Count > 0 && DashRightColumn.Children.Count > 0;
-        var valueColumn = TryFindResource("Skin.ValueColumn") is GridLength g && g.IsAbsolute ? g.Value : 190;
-        var leftMin = valueColumn + Gap + ChartMinWidth + CardPadding + 4;
-        var two = both && width >= TwoColumnWidth;
+        var leftMin = Ui.ValueColumnWidth() + Gap + ChartMinWidth + CardPadding + 4;
+        // 文字を大きくしたときは、右の列が潰れないよう、横に並べる幅も同じ倍率で広げる
+        var two = both && width >= TwoColumnWidth * Ui.TextScale();
         Grid.SetRow(DashRightColumn, two ? 0 : 1);
         Grid.SetColumn(DashRightColumn, two ? 2 : 0);
         LeftDef.Width = new GridLength(two ? 3 : 1, GridUnitType.Star);
@@ -202,6 +202,9 @@ public partial class DashboardPage : UserControl, IPage
         _selectedId = id;
         Rebuild();
     }
+
+    /// <summary>右のパネルの「値を名前で探す」に文字を入れる(撮影用)。</summary>
+    internal void FilterPanel(string text) => _panel?.SetFilter(text);
 
     private void OnCardAction(DashboardCard card, CardAction action)
     {

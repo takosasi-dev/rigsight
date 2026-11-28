@@ -129,6 +129,7 @@ public static class SettingsValidator
         s.Mini.Opacity = Clamp(s.Mini.Opacity, 0.5, 1.0, "mini.opacity", w);
 
         NormalizeOverlay(s, w);
+        NormalizeFps(s, w);
 
         s.Hotkeys ??= new();
         var hk = new HotkeySettings();
@@ -159,10 +160,22 @@ public static class SettingsValidator
         s.IdleAlert.LoadPct = Clamp(s.IdleAlert.LoadPct, 20, 100, "idleAlert.loadPct", w);
 
         NormalizeCards(s, w);
+        NormalizeUpdate(s, w);
 
         s.HiddenSensors = CleanList(s.HiddenSensors);
         s.Flags ??= new();
         return w;
+    }
+
+    private static void NormalizeFps(AppSettings s, List<string> w)
+    {
+        s.Fps ??= new();
+        var (names, dropped) = Fps.ExcludedNames.Clean(s.Fps.ExcludedProcesses ?? []);
+        if (dropped > 0)
+        {
+            w.Add($"fps.excludedProcesses の使えない名前・重複・{FpsSettings.MaxExcluded} 個を超えた分を {dropped} 個捨てました");
+        }
+        s.Fps.ExcludedProcesses = names;
     }
 
     private static void NormalizeAliases(AppSettings s, List<string> w)
@@ -626,6 +639,8 @@ public static class SettingsValidator
         SensorKind.Throughput => "B/s",
         SensorKind.Frequency => "Hz",
         SensorKind.TimeSpan => "s",
+        SensorKind.FrameRate => "fps",
+        SensorKind.FrameTime => "ms",
         _ => "",
     };
 
@@ -682,5 +697,20 @@ public static class SettingsValidator
             w.Add($"{path} の {value.ToString(inv)} は {min.ToString(inv)}〜{max.ToString(inv)} の外のため {c.ToString(inv)} にしました");
         }
         return c;
+    }
+
+    /// <summary>新しい版の確認。前回の時刻は UTC にそろえ、版の形でない「知らせた版」は捨てる。</summary>
+    private static void NormalizeUpdate(AppSettings s, List<string> w)
+    {
+        s.Update ??= new();
+        if (s.Update.LastCheckedUtc is { } t)
+        {
+            s.Update.LastCheckedUtc = t.Kind == DateTimeKind.Local ? t.ToUniversalTime() : DateTime.SpecifyKind(t, DateTimeKind.Utc);
+        }
+        if (s.Update.NotifiedVersion is { } v && !Update.ReleaseCheck.TryParseTag(v, out _))
+        {
+            s.Update.NotifiedVersion = null;
+            w.Add("update.notifiedVersion は版の形でないため捨てました");
+        }
     }
 }

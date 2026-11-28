@@ -6,8 +6,11 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using RigSight.Core.Fps;
 using RigSight.Core.Model;
+using RigSight.Core.Settings;
 using RigSight.Sensors;
+using RigSight.Sensors.Fps;
 using RigSight.Sensors.Native;
 using Serilog;
 using Serilog.Core;
@@ -31,6 +34,7 @@ try
         "wmi" => Wmi(),
         "procs" => Procs(IntOption(args, "--count", 5)),
         "power" => Power(),
+        "fps" => Fps(IntOption(args, "--seconds", 10)),
         _ => Usage(),
     };
 }
@@ -42,7 +46,7 @@ catch (FormatException ex)
 
 int Usage()
 {
-    Console.Error.WriteLine("使い方: probe dump [--out <path>] | diff <a.json> <b.json> | bench --count <n> --interval <ms> | wmi | procs [--count 5] | power");
+    Console.Error.WriteLine("使い方: probe dump [--out <path>] | diff <a.json> <b.json> | bench --count <n> --interval <ms> | wmi | procs [--count 5] | power | fps [--seconds 10]");
     return 2;
 }
 
@@ -223,4 +227,102 @@ int Power()
     Console.WriteLine($"PowerLineStatus: {line}");
     Console.WriteLine($"BatteryChargeStatus: {battery}");
     return 0;
+}
+
+// N 秒のあいだ本物の ETW を読み、プロセスごと・層ごとの枚数と、選ばれた対象・FPS を JSON で出す。
+// 測れない時(管理者でない等)も落ちずに理由の JSON を出し、0 で終わる。
+int Fps(int seconds)
+{
+    if (seconds is < 1 or > 600)
+    {
+        return Usage();
+    }
+    using var inner = new EtwPresentFeed(log);
+    var feed = new CountingFeed(inner);
+    var processes = new SystemProcesses();
+    var meter = new FpsMeter(feed, processes, log);
+    meter.Configure(new FpsSettings { Enabled = true });
+    var samples = new List<object>();
+    meter.Collect(DateTime.UtcNow);
+    if (meter.State == PresentFeedState.Running)
+    {
+        for (var i = 0; i < seconds; i++)
+        {
+            Thread.Sleep(1000);
+            meter.Collect(DateTime.UtcNow);
+            var values = new Dictionary<SensorKey, double?>();
+            meter.AddTo(values);
+            samples.Add(new
+            {
+                second = i + 1,
+                target = meter.TargetName,
+                fps = Round(values.GetValueOrDefault(RigSight.Core.Catalog.RoleIds.SyntheticKey(RigSight.Core.Catalog.RoleIds.FpsCurrent))),
+                low1 = Round(values.GetValueOrDefault(RigSight.Core.Catalog.RoleIds.SyntheticKey(RigSight.Core.Catalog.RoleIds.FpsLow1))),
+                frameTimeMs = Round(values.GetValueOrDefault(RigSight.Core.Catalog.RoleIds.SyntheticKey(RigSight.Core.Catalog.RoleIds.FpsFrameTime))),
+            });
+        }
+    }
+    var names = SafeNames(processes);
+    Console.WriteLine(JsonSerializer.Serialize(new
+    {
+        available = meter.State == PresentFeedState.Running,
+        isAdmin = IsAdmin(),
+        reason = meter.ErrorFirstLine,
+        session = EtwPresentFeed.SessionName,
+        seconds,
+        ignoredEvents = inner.Ignored,
+        processes = feed.Counts
+            .OrderByDescending(p => p.Value.Sum())
+            .Select(p => new
+            {
+                pid = p.Key,
+                name = names.GetValueOrDefault(p.Key),
+                dxgi = p.Value[(int)PresentRuntime.Dxgi],
+                d3d9 = p.Value[(int)PresentRuntime.D3D9],
+                kernel = p.Value[(int)PresentRuntime.Kernel],
+            }),
+        samples,
+    }, json));
+    return 0;
+}
+
+static double? Round(double? v) => v is { } x ? Math.Round(x, 2) : null;
+
+static Dictionary<long, string> SafeNames(SystemProcesses processes)
+{
+    try
+    {
+        return processes.Snapshot().GroupBy(p => p.Pid).ToDictionary(g => g.Key, g => g.First().Name);
+    }
+    catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return [];
+    }
+}
+
+/// <summary>取得元を包み、通った記録をプロセスごと・層ごとに数える(Probe の表のため)。</summary>
+sealed class CountingFeed(IPresentFeed inner) : IPresentFeed
+{
+    public Dictionary<long, int[]> Counts { get; } = [];
+    public PresentFeedState State => inner.State;
+    public string? ErrorFirstLine => inner.ErrorFirstLine;
+    public bool Start() => inner.Start();
+    public void Stop() => inner.Stop();
+    public void Dispose() => inner.Dispose();
+
+    public void Drain(List<PresentEvent> into)
+    {
+        var from = into.Count;
+        inner.Drain(into);
+        for (var i = from; i < into.Count; i++)
+        {
+            var e = into[i];
+            if (!Counts.TryGetValue(e.ProcessId, out var c))
+            {
+                Counts[e.ProcessId] = c = new int[3];
+            }
+            c[(int)e.Runtime]++;
+        }
+    }
 }

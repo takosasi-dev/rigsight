@@ -1,5 +1,6 @@
 // 折れ線のグラフ(画面設計書 5.4)。WPF の描画だけで描く。値が NaN の点で線を切り、点が多いときは画素ごとに間引く。
 // 色・線の太さはスキンのトークンから取り、スキンが変わると描き直す。マウスを重ねると時刻と各系列の値を出す。
+// 下に時刻の軸を出し、EnableRangeSelect なら横にドラッグして範囲を選べる(RangeSelected)。
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
@@ -33,12 +34,108 @@ public sealed class ChartSeries
 /// <summary>履歴のグラフの目印(縦の破線と上端のラベル)。</summary>
 public sealed record ChartMarker(DateTime At, string Label, string BrushKey);
 
+/// <summary>時刻の軸の刻みと書式、ドラッグの位置と時刻の換算(描画に依らない計算だけ)。</summary>
+internal static class TimeAxis
+{
+    /// <summary>この高さより低いグラフには時刻の軸を出さない(詳細の推移の小さいグラフなど)。</summary>
+    public const double MinHeight = 100;
+
+    /// <summary>これより短いドラッグは範囲の選択にしない(クリックの手ぶれ)。</summary>
+    public const double MinDragPixels = 6;
+
+    private static readonly TimeSpan[] Steps =
+    [
+        TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30),
+        TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30),
+        TimeSpan.FromHours(1), TimeSpan.FromHours(2), TimeSpan.FromHours(3), TimeSpan.FromHours(6), TimeSpan.FromHours(12),
+        TimeSpan.FromDays(1), TimeSpan.FromDays(2),
+    ];
+
+    /// <summary>範囲の長さで決める書式: 10 分以下は秒まで、24 時間以下は分まで、それより長いと日付も。</summary>
+    public static string FormatFor(TimeSpan span) =>
+        span <= TimeSpan.FromMinutes(10) ? "HH:mm:ss" : span <= TimeSpan.FromHours(24) ? "HH:mm" : "M/d HH:mm";
+
+    /// <summary>両端のほかに置ける刻みの数(0〜3)。ラベルの間を 24 px 以上空ける。</summary>
+    public static int MaxInterior(double plotWidth, double labelWidth) =>
+        Math.Clamp((int)Math.Floor(plotWidth / (labelWidth + 24)) - 2, 0, 3);
+
+    /// <summary>
+    /// 両端の間に置く刻み(UTC)。ローカル時刻のきりのよい時刻(15 分ごと・0 時など)で、1〜maxInterior 個。
+    /// 両端から minGap より近い刻みは、端のラベルと重なるので置かない。置けなければ空。
+    /// </summary>
+    public static IReadOnlyList<DateTime> Ticks(DateTime fromUtc, DateTime toUtc, int maxInterior, TimeSpan minGap)
+    {
+        if (maxInterior <= 0 || toUtc <= fromUtc)
+        {
+            return [];
+        }
+        var fromLocal = fromUtc.ToLocalTime().Ticks;
+        var toLocal = toUtc.ToLocalTime().Ticks;
+        // 端の近くを除いた所に均等に並ぶ間隔や、全体を max + 1.5 に分けた間隔より細かい刻みは使わない(真ん中に寄り集まらないように)
+        // ponytail: 見た目で決めた目安。刻みが偏って見える範囲が出たら、候補ごとに間隔のばらつきを比べる形にする
+        var span = toUtc - fromUtc;
+        var minStep = Math.Max((span - minGap - minGap).Ticks / (maxInterior + 1), span.Ticks * 2 / (maxInterior * 2 + 3));
+        List<DateTime>? coarsest = null;
+        foreach (var step in Steps)
+        {
+            var first = (fromLocal + step.Ticks - 1) / step.Ticks * step.Ticks;
+            if ((step.Ticks < minStep && step != Steps[^1]) || (toLocal - first) / step.Ticks > 64)
+            {
+                continue;
+            }
+            var list = new List<DateTime>(4);
+            for (var t = first; t <= toLocal; t += step.Ticks)
+            {
+                var utc = new DateTime(t, DateTimeKind.Local).ToUniversalTime();
+                if (utc - fromUtc >= minGap && toUtc - utc >= minGap)
+                {
+                    list.Add(utc);
+                }
+            }
+            if (list.Count > maxInterior)
+            {
+                coarsest = list;
+                continue;
+            }
+            if (list.Count > 0)
+            {
+                return list;
+            }
+        }
+        // どの刻みでも収まらない(長い範囲で端を広く空けたとき): いちばん粗い刻みの真ん中の1つだけ
+        return coarsest is null ? [] : [coarsest[coarsest.Count / 2]];
+    }
+
+    /// <summary>横の位置の時刻(描く所の外は端に寄せる)。</summary>
+    public static DateTime TimeAt(double x, double plotLeft, double plotWidth, DateTime minUtc, DateTime maxUtc)
+    {
+        var f = plotWidth <= 0 ? 0 : Math.Clamp((x - plotLeft) / plotWidth, 0, 1);
+        return minUtc.AddTicks((long)((maxUtc - minUtc).Ticks * f));
+    }
+
+    /// <summary>ドラッグの始めと終わりの位置から範囲を作る。短すぎるドラッグは null。</summary>
+    public static (DateTime FromUtc, DateTime ToUtc)? Selection(double x0, double x1, double plotLeft, double plotWidth, DateTime minUtc, DateTime maxUtc)
+    {
+        var a = Math.Clamp(Math.Min(x0, x1), plotLeft, plotLeft + plotWidth);
+        var b = Math.Clamp(Math.Max(x0, x1), plotLeft, plotLeft + plotWidth);
+        if (b - a < MinDragPixels || maxUtc <= minUtc)
+        {
+            return null;
+        }
+        return (TimeAt(a, plotLeft, plotWidth, minUtc, maxUtc), TimeAt(b, plotLeft, plotWidth, minUtc, maxUtc));
+    }
+}
+
 public class LineChart : FrameworkElement
 {
     private IReadOnlyList<ChartSeries> _series = [];
     private IReadOnlyList<ChartMarker> _markers = [];
     private DateTime _xMin, _xMax;
     private Point? _hover;
+    private Rect _plot;
+    private double? _dragStart;
+    private double _dragNow;
+    private bool _enableRangeSelect;
 
     public LineChart()
     {
@@ -50,6 +147,38 @@ public class LineChart : FrameworkElement
 
     /// <summary>軸のラベル(上下の端の値)を出す。小さいグラフでは消す。</summary>
     public bool ShowAxisLabels { get; set; } = true;
+
+    /// <summary>下の時刻の軸を出す。高さが TimeAxis.MinHeight より低いときは、true でも出さない。</summary>
+    public bool ShowTimeAxis { get; set; } = true;
+
+    /// <summary>横にドラッグして範囲を選べるようにする(選んでいる間は帯を描き、離すと RangeSelected。Esc で取り消し)。</summary>
+    public bool EnableRangeSelect
+    {
+        get => _enableRangeSelect;
+        set
+        {
+            _enableRangeSelect = value;
+            // キーボードでも範囲を変えられるよう(左右・+ と -・Esc は使う側が受ける)、Tab で止まる
+            Focusable = value;
+            KeyboardNavigation.SetIsTabStop(this, value);
+            Cursor = value ? Cursors.Cross : null;
+        }
+    }
+
+    /// <summary>ドラッグで選んだ範囲(UTC。from &lt; to)。</summary>
+    public event Action<DateTime, DateTime>? RangeSelected;
+
+    /// <summary>範囲を選んでいる途中か。</summary>
+    public bool IsSelectingRange => _dragStart is not null;
+
+    private (DateTime From, DateTime To)? _previewSelection;
+
+    /// <summary>撮影用: ドラッグの途中の帯を、この範囲で描く(次の描画で位置に直す)。</summary>
+    internal void PreviewSelection(DateTime fromUtc, DateTime toUtc)
+    {
+        _previewSelection = (fromUtc, toUtc);
+        InvalidateVisual();
+    }
 
     /// <summary>マウスを重ねたときの縦線と吹き出しを出す。</summary>
     public bool ShowHover { get; set; } = true;
@@ -88,11 +217,84 @@ public class LineChart : FrameworkElement
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        if (_dragStart is not null)
+        {
+            _dragNow = Math.Clamp(e.GetPosition(this).X, _plot.Left, _plot.Right);
+            InvalidateVisual();
+            return;
+        }
         if (ShowHover)
         {
             _hover = e.GetPosition(this);
             InvalidateVisual();
         }
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        var p = e.GetPosition(this);
+        if (!EnableRangeSelect || _xMax <= _xMin || _plot.Width < 1 || p.X < _plot.Left || p.X > _plot.Right || p.Y < _plot.Top || p.Y > _plot.Bottom)
+        {
+            return;
+        }
+        Focus();
+        // マウスを取れないと LostMouseCapture が来ず、帯が残ったままになるので始めない
+        if (!CaptureMouse())
+        {
+            return;
+        }
+        _dragStart = _dragNow = p.X;
+        _hover = null;
+        e.Handled = true;
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        if (_dragStart is not { } start)
+        {
+            return;
+        }
+        var range = TimeAxis.Selection(start, _dragNow, _plot.Left, _plot.Width, _xMin, _xMax);
+        CancelSelection();
+        e.Handled = true;
+        if (range is { } r)
+        {
+            RangeSelected?.Invoke(r.FromUtc, r.ToUtc);
+        }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        CancelSelection();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Key == Key.Escape && _dragStart is not null)
+        {
+            CancelSelection();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>選んでいる途中の範囲を捨てる(知らせは出さない)。</summary>
+    public void CancelSelection()
+    {
+        if (_dragStart is null)
+        {
+            return;
+        }
+        _dragStart = null; // 先に消す(手放すと LostMouseCapture でもう一度呼ばれる)
+        if (IsMouseCaptured)
+        {
+            ReleaseMouseCapture();
+        }
+        InvalidateVisual();
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
@@ -176,7 +378,19 @@ public class LineChart : FrameworkElement
                 }
             }
         }
-        var plot = new Rect(left, 6, Math.Max(1, w - left - right), Math.Max(1, h - 12));
+        // 下の時刻の軸の高さだけ下を空ける
+        var span = (_xMax - _xMin).TotalSeconds;
+        var timeFormat = TimeAxis.FormatFor(_xMax - _xMin);
+        var timeAxis = ShowTimeAxis && h >= TimeAxis.MinHeight && span > 0;
+        var axisHeight = timeAxis ? Text("0", sub, small).Height + 4 : 0;
+        var plot = new Rect(left, 6, Math.Max(1, w - left - right), Math.Max(1, h - 12 - axisHeight));
+        _plot = plot;
+        if (_previewSelection is { } preview && span > 0)
+        {
+            _dragStart = plot.Left + (preview.From - _xMin).TotalSeconds / span * plot.Width;
+            _dragNow = plot.Left + (preview.To - _xMin).TotalSeconds / span * plot.Width;
+            _previewSelection = null;
+        }
 
         var gridPen = MakePen(Res("Brush.Grid"), Num("Line.Thin", 1));
         var guide = new GuidelineSet();
@@ -198,12 +412,16 @@ public class LineChart : FrameworkElement
             }
         }
 
-        var span = (_xMax - _xMin).TotalSeconds;
         if (span <= 0)
         {
             return;
         }
         double X(DateTime t) => plot.Left + (t - _xMin).TotalSeconds / span * plot.Width;
+
+        if (timeAxis)
+        {
+            DrawTimeAxis(dc, plot, timeFormat, sub, small, Text);
+        }
 
         var any = false;
         var lineGlow = Num("Skin.LineGlow", 0);
@@ -238,8 +456,8 @@ public class LineChart : FrameworkElement
             dc.DrawGeometry(null, MakePen(brush, thickness, s.Dash), line);
         }
 
-        // 近い目印のラベルが重ならないよう、重なるときは下の段にずらす(3 段まで)
-        var labelRowRight = new double[3];
+        // 近い目印のラベルが重ならないよう、重なるときは下の段にずらす(6 段まで。「直近」の範囲では右端の今に集まる)
+        var labelRowRight = new double[6];
         foreach (var m in _markers.OrderBy(m => m.At))
         {
             if (m.At < _xMin || m.At > _xMax)
@@ -252,7 +470,12 @@ public class LineChart : FrameworkElement
             var label = Text(m.Label, Res("Brush.Text"), small);
             var boxLeft = Math.Min(x + 3, plot.Right - label.Width - 8);
             var row = Array.FindIndex(labelRowRight, right => boxLeft >= right);
-            row = row < 0 ? 0 : row;
+            if (row < 0)
+            {
+                // どの段も埋まっている: いちばん早く空く段に、前のラベルの右へずらして置く(右端からははみ出さない)
+                row = Array.IndexOf(labelRowRight, labelRowRight.Min());
+                boxLeft = Math.Min(labelRowRight[row], plot.Right - label.Width - 8);
+            }
             var box = new Rect(boxLeft, plot.Top + row * (label.Height + 4), label.Width + 8, label.Height + 2);
             labelRowRight[row] = box.Right + 4;
             dc.DrawRectangle(Res("Brush.Bg"), MakePen(brush, 1), box);
@@ -266,44 +489,86 @@ public class LineChart : FrameworkElement
             dc.DrawText(empty, new Point(plot.Left + (plot.Width - empty.Width) / 2, plot.Top + (plot.Height - empty.Height) / 2));
         }
 
-        if (any && _hover is { } p && p.X >= plot.Left && p.X <= plot.Right)
+        if (_dragStart is { } start)
+        {
+            // 選んでいる範囲の薄い帯と、両端の線
+            var accent = Res("Brush.Accent");
+            var band = new Rect(Math.Min(start, _dragNow), plot.Top, Math.Abs(_dragNow - start), plot.Height);
+            dc.PushOpacity(0.18);
+            dc.DrawRectangle(accent, null, band);
+            dc.Pop();
+            var edge = MakePen(accent, Num("Line.Thin", 1));
+            dc.DrawLine(edge, new Point(Math.Round(band.Left) + 0.5, plot.Top), new Point(Math.Round(band.Left) + 0.5, plot.Bottom));
+            dc.DrawLine(edge, new Point(Math.Round(band.Right) + 0.5, plot.Top), new Point(Math.Round(band.Right) + 0.5, plot.Bottom));
+        }
+        else if (any && _hover is { } p && p.X >= plot.Left && p.X <= plot.Right)
         {
             DrawHover(dc, plot, p, span, Text);
+        }
+    }
+
+    /// <summary>下の時刻の軸: 左端・右端(内側に寄せる)と、間のきりのよい時刻(中央に合わせる)。</summary>
+    private void DrawTimeAxis(DrawingContext dc, Rect plot, string format, Brush brush, double size, Func<string, Brush, double, FormattedText> text)
+    {
+        string Label(DateTime utc) => utc.ToLocalTime().ToString(format, CultureInfo.InvariantCulture);
+        var y = plot.Bottom + 4;
+        var leftLabel = text(Label(_xMin), brush, size);
+        var rightLabel = text(Label(_xMax), brush, size);
+        if (leftLabel.Width + rightLabel.Width + 16 > plot.Width)
+        {
+            return; // 両端も並ばない幅
+        }
+        dc.DrawText(leftLabel, new Point(plot.Left, y));
+        dc.DrawText(rightLabel, new Point(plot.Right - rightLabel.Width, y));
+
+        var labelWidth = Math.Max(leftLabel.Width, rightLabel.Width);
+        var max = TimeAxis.MaxInterior(plot.Width, labelWidth);
+        var span = _xMax - _xMin;
+        // 端のラベルの幅と、真ん中に置くラベルの半分の幅、間を 16 px
+        var minGap = TimeSpan.FromTicks((long)(span.Ticks * Math.Min(1, (labelWidth * 1.5 + 16) / plot.Width)));
+        var tick = MakePen(Res("Brush.Grid"), Num("Line.Thin", 1));
+        foreach (var t in TimeAxis.Ticks(_xMin, _xMax, max, minGap))
+        {
+            var x = plot.Left + (t - _xMin).Ticks / (double)span.Ticks * plot.Width;
+            var label = text(Label(t), brush, size);
+            var xr = Math.Round(x) + 0.5;
+            dc.DrawLine(tick, new Point(xr, plot.Bottom), new Point(xr, plot.Bottom + 3));
+            dc.DrawText(label, new Point(x - label.Width / 2, y));
         }
     }
 
     private (double Min, double Max)? AxisRange(int axis)
     {
         double min = double.PositiveInfinity, max = double.NegativeInfinity;
-        var has = false;
+        bool hasValue = false, hasFixed = false;
         foreach (var s in _series.Where(s => s.Axis == axis))
         {
-            has = true;
-            if (s.Range is { } fixedRange)
-            {
-                min = Math.Min(min, fixedRange.Min);
-                max = Math.Max(max, fixedRange.Max);
-                continue;
-            }
             for (var i = 0; i < s.Values.Length; i++)
             {
                 var v = s.Values[i];
                 if (double.IsFinite(v) && s.Times[i] >= _xMin && s.Times[i] <= _xMax)
                 {
-                    min = Math.Min(min, v);
-                    max = Math.Max(max, v);
+                    hasValue = true;
+                    if (s.Range is null)
+                    {
+                        min = Math.Min(min, v);
+                        max = Math.Max(max, v);
+                    }
                 }
             }
+            if (s.Range is { } fixedRange)
+            {
+                hasFixed = true;
+                min = Math.Min(min, fixedRange.Min);
+                max = Math.Max(max, fixedRange.Max);
+            }
         }
-        if (!has)
+        // 値が1つも無い軸は、範囲もラベルも出さない(読めないセンサーを「0〜1」に見せない)
+        if (!hasValue)
         {
             return null;
         }
-        if (!double.IsFinite(min))
-        {
-            return (0, 1);
-        }
-        if (_series.Any(s => s.Axis == axis && s.Range is not null))
+        if (hasFixed)
         {
             return (min, max > min ? max : min + 1);
         }

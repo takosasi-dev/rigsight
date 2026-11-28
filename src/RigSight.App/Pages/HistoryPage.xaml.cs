@@ -1,6 +1,7 @@
 // 履歴のページ(SCR-04): CSV のログを範囲で読み、折れ線(8 本まで)か散布図で出す。目印・セッションの開始と終了を縦線で重ねる。
 // 読み込みは裏のスレッドで行い、範囲や選択を変えたら前の読み込みを取り消す。結果は Dispatcher で画面のスレッドに戻す。
 // 読み込みと描画の所要時間を applog に書く(NFR-5)。時刻は IClock だけを使う。
+// グラフの下に範囲の統計の表(凡例を兼ね、押すと線を隠す)。グラフのドラッグで拡大し、「前の範囲に戻る」で戻す。
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -30,7 +31,10 @@ public partial class HistoryPage : UserControl, IPage
     private const string NoCommonRowsText = "選んだ2つの値が同じ時刻に記録されていません";
 
     private sealed record Outcome(int Version, DateTime FromUtc, DateTime ToUtc, IReadOnlyList<LogColumn> Columns,
-        HistoryResult? Lines, ScatterResult? Scatter, long ReadMs);
+        HistoryResult? Lines, IReadOnlyList<SeriesStats?> Stats, ScatterResult? Scatter, long ReadMs);
+
+    /// <summary>目印の一覧から拡大するときの、目印の前後の長さ。</summary>
+    private static readonly TimeSpan MarkerZoomHalf = TimeSpan.FromMinutes(5);
 
     private readonly AppServices _services;
     private readonly INavigator _navigator;
@@ -38,6 +42,11 @@ public partial class HistoryPage : UserControl, IPage
     private readonly ObservableCollection<MarkerRow> _markerRows = [];
     private IReadOnlyList<LogColumn> _columns = [];
     private IReadOnlyList<SeriesInput> _inputs = [];
+    private IReadOnlyList<SensorKey> _keys = [];          // _inputs と同じ順
+    private IReadOnlyList<SeriesStats?> _stats = [];      // _inputs と同じ順(間引く前の値から)
+    private readonly HashSet<SensorKey> _hidden = [];     // 凡例で一時的に隠した線
+    private readonly RangeHistory _back = new();
+    private (DateTime From, DateTime To)? _exact;         // 拡大で決めた任意の範囲(入力欄は 5 分刻みなので別に持つ)
     private DateTime _from;
     private DateTime _to;
     private bool _ready;
@@ -71,6 +80,9 @@ public partial class HistoryPage : UserControl, IPage
         }
         services.MarkersChanged += RefreshMarkers;
         services.SessionChanged += RefreshMarkers;
+        Chart.RangeSelected += Zoom;
+        Chart.KeyDown += OnChartKeyDown;
+        Chart.IsKeyboardFocusedChanged += (_, _) => KeyHint.Visibility = Chart.IsKeyboardFocused ? Visibility.Visible : Visibility.Collapsed;
         _ready = true;
     }
 
@@ -80,7 +92,11 @@ public partial class HistoryPage : UserControl, IPage
     {
         if (arg is HistoryRequest request)
         {
+            // セッションの範囲は秒まで正確に読む(入力欄には 5 分刻みで出す)
             SetCustom(request.FromUtc, request.ToUtc);
+            _exact = (request.FromUtc, request.ToUtc);
+            _back.Clear();
+            UpdateBack();
         }
         _visible = true;
         // 「直近」の範囲は開くたびに今から数え直す
@@ -125,6 +141,24 @@ public partial class HistoryPage : UserControl, IPage
         ModeScatter.IsChecked = true;
     }
 
+    /// <summary>グラフのドラッグと同じ道で範囲を拡大する。</summary>
+    internal void ZoomForShots(DateTime fromUtc, DateTime toUtc) => Zoom(fromUtc, toUtc);
+
+    /// <summary>グラフにフォーカスがある時と同じ案内を出す(窓なしの撮影ではフォーカスを取れない)。</summary>
+    internal void ShowKeyHintForShots() => KeyHint.Visibility = Visibility.Visible;
+
+    /// <summary>ドラッグの途中(範囲の帯)を描かせる。</summary>
+    internal void SelectingForShots(DateTime fromUtc, DateTime toUtc) => Chart.PreviewSelection(fromUtc, toUtc);
+
+    /// <summary>統計の表の行を押したのと同じ道で線を隠す。</summary>
+    internal void HideForShots(string valueRef)
+    {
+        if (_services.Catalog.Resolve(valueRef) is { } key)
+        {
+            ToggleHidden(key);
+        }
+    }
+
     /// <summary>今の読み込みが終わるまで待ち、結果を画面に当てる(撮影用。裏のスレッドは画面のスレッドを待たない)。</summary>
     internal void WaitForLoad()
     {
@@ -147,10 +181,14 @@ public partial class HistoryPage : UserControl, IPage
 
     private void OnRangeChecked(object sender, RoutedEventArgs e)
     {
-        if (!_ready)
+        if (!_ready || _updatingChoices)
         {
             return;
         }
+        // 利用者が範囲を選び直した: 拡大の範囲と戻る先を捨てる
+        _exact = null;
+        _back.Clear();
+        UpdateBack();
         var custom = RangeCustom.IsChecked == true;
         CustomPanel.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
         if (custom && FromDate.SelectedDate is null)
@@ -165,9 +203,105 @@ public partial class HistoryPage : UserControl, IPage
     {
         if (_ready && RangeCustom.IsChecked == true && !_updatingChoices)
         {
+            _exact = null;
+            _back.Clear();
+            UpdateBack();
             Load();
         }
     }
+
+    /// <summary>グラフのドラッグ・目印の一覧から: 今の範囲を覚えてから、選んだ範囲を「任意」にして読み直す。</summary>
+    private void Zoom(DateTime fromUtc, DateTime toUtc)
+    {
+        if (_to <= _from)
+        {
+            return; // まだ何も読んでいない
+        }
+        _back.Push(new RangeState(CurrentChoice(), _from, _to));
+        var (from, to) = RangeHistory.Widen(fromUtc, toUtc, RangeHistory.MinSpan);
+        ApplyRange(new RangeState(RangeChoice.Custom, from, to));
+    }
+
+    /// <summary>グラフにフォーカスがある時のキー: 左右で動かし、+ と - で拡大と縮小、Esc で前の範囲に戻る(ドラッグの途中の Esc はグラフが先に取る)。</summary>
+    // 日本語入力がオンの時は、+ と - が ImeProcessed で届くので元のキーを見る
+    private void OnChartKeyDown(object sender, KeyEventArgs e) => e.Handled = ChartKey(e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key);
+
+    /// <summary>キーを1つ処理する。受け取った(ほかへ回さない)なら true。撮影からも同じ道で呼ぶ。</summary>
+    internal bool ChartKey(Key key)
+    {
+        if (key == Key.Escape)
+        {
+            if (_back.Pop() is not { } state)
+            {
+                return false;
+            }
+            ApplyRange(state);
+            return true;
+        }
+        var action = ChartKeys.ActionOf(key);
+        if (action == ChartKeyAction.None || _scatter || Chart.IsSelectingRange)
+        {
+            return false;
+        }
+        // 端で動けないときも受け取る(左右でフォーカスが隣へ移らないように)。
+        // 読み込みの途中は、まだ古い範囲を持っているので動かさない(押しっぱなしで同じ範囲を「前の範囲」に積み続けない)
+        if (_applied && _to > _from && ChartKeys.Next(action, _from, _to, _services.Clock.UtcNow, HistoryReader.MaxRange) is { } next)
+        {
+            Zoom(next.FromUtc, next.ToUtc);
+        }
+        return true;
+    }
+
+    private void OnBack(object sender, RoutedEventArgs e)
+    {
+        if (_back.Pop() is { } state)
+        {
+            ApplyRange(state);
+        }
+    }
+
+    private RangeChoice CurrentChoice() =>
+        RangeCustom.IsChecked == true ? RangeChoice.Custom
+        : RangeHour6.IsChecked == true ? RangeChoice.Hour6
+        : RangeHour24.IsChecked == true ? RangeChoice.Hour24
+        : RangeDay7.IsChecked == true ? RangeChoice.Day7
+        : RangeChoice.Hour1;
+
+    /// <summary>範囲の選び方を画面に当てて読み直す。「直近」は今から数え直し、任意は覚えた範囲を秒まで使う。</summary>
+    private void ApplyRange(RangeState state)
+    {
+        _updatingChoices = true;
+        try
+        {
+            var chip = state.Choice switch
+            {
+                RangeChoice.Hour6 => RangeHour6,
+                RangeChoice.Hour24 => RangeHour24,
+                RangeChoice.Day7 => RangeDay7,
+                RangeChoice.Custom => RangeCustom,
+                _ => RangeHour1,
+            };
+            chip.IsChecked = true;
+        }
+        finally
+        {
+            _updatingChoices = false;
+        }
+        if (state.Choice == RangeChoice.Custom)
+        {
+            SetCustom(state.FromUtc, state.ToUtc);
+            _exact = (state.FromUtc, state.ToUtc);
+        }
+        else
+        {
+            _exact = null;
+            CustomPanel.Visibility = Visibility.Collapsed;
+        }
+        UpdateBack();
+        Load();
+    }
+
+    private void UpdateBack() => BackButton.Visibility = _back.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>任意の範囲の入力に入れる(分は 5 分刻みで、開始は切り捨て・終了は切り上げ)。</summary>
     private void SetCustom(DateTime fromUtc, DateTime toUtc)
@@ -205,6 +339,10 @@ public partial class HistoryPage : UserControl, IPage
                 : RangeDay7.IsChecked == true ? TimeSpan.FromDays(7)
                 : TimeSpan.FromHours(1);
             return (now - span, now);
+        }
+        if (_exact is { } exact)
+        {
+            return exact;
         }
         if (FromDate.SelectedDate is not { } fd || ToDate.SelectedDate is not { } td
             || FromHour.SelectedIndex < 0 || FromMinute.SelectedIndex < 0 || ToHour.SelectedIndex < 0 || ToMinute.SelectedIndex < 0)
@@ -277,16 +415,19 @@ public partial class HistoryPage : UserControl, IPage
             var sw = Stopwatch.StartNew();
             var columns = HistoryReader.ColumnsInRange(folder, range.From, range.To);
             HistoryResult? lines = null;
+            IReadOnlyList<SeriesStats?> stats = [];
             ScatterResult? points = null;
             if (!scatter)
             {
                 lines = HistoryReader.Read(folder, range.From, range.To, keys, progress, cts.Token);
+                // 統計は間引く前の値で出す
+                stats = [.. lines.Series.Select(s => SeriesStats.Of(s.TimesUtc, s.Values))];
             }
             else if (x is { } xk && y is { } yk)
             {
                 points = HistoryReader.ReadScatter(folder, range.From, range.To, xk, yk, progress, cts.Token);
             }
-            return new Outcome(version, range.From, range.To, columns, lines, points, sw.ElapsedMilliseconds);
+            return new Outcome(version, range.From, range.To, columns, lines, stats, points, sw.ElapsedMilliseconds);
         }, cts.Token);
         var pending = _pending;
         pending.ContinueWith(_ => Dispatcher.BeginInvoke(() => Complete(pending)), CancellationToken.None,
@@ -339,6 +480,8 @@ public partial class HistoryPage : UserControl, IPage
         _from = outcome.FromUtc;
         _to = outcome.ToUtc;
         _columns = outcome.Columns;
+        // 吹き出しの時刻: 1 日以内は秒まで、それより長いと日付も
+        Chart.TimeFormat = StatsTable.TimeFormat(_to - _from);
         RebuildChoices();
         SetOverlay(null, link: false);
 
@@ -353,6 +496,9 @@ public partial class HistoryPage : UserControl, IPage
                 var (t, v) = Decimator.Decimate(s.TimesUtc, s.Values, buckets);
                 return new SeriesInput(NameOf(s.Column.Key, s.Column.Header, s.Column.Kind), s.Column.Kind, t, v);
             })];
+            _keys = [.. lines.Series.Select(s => s.Column.Key)];
+            _stats = outcome.Stats;
+            _hidden.IntersectWith(_keys);
             skipped = lines.SkippedRows;
             unreadable = lines.UnreadableFiles;
         }
@@ -391,14 +537,44 @@ public partial class HistoryPage : UserControl, IPage
         }
         var empty = _columns.Count == 0 || _inputs.All(i => !i.Values.Any(double.IsFinite));
         Chart.EmptyText = empty && _selected.Count > 0 || _columns.Count == 0 ? NoLogText : "";
-        Chart.SetData(SeriesStyle.Build(_inputs), _from, _to, ChartMarkers());
-        SeriesStyle.FillLegend(Legend, _inputs);
+        Chart.SetData(VisibleSeries(), _from, _to, ChartMarkers());
+
+        if (_columns.Count == 0 || _keys.Count != _inputs.Count)
+        {
+            Stats.Children.Clear();
+            return;
+        }
+        var slots = SeriesStyle.Slots([.. _inputs.Select(i => i.Kind)]);
+        var rows = _inputs.Select((input, i) =>
+            new StatsRow(_keys[i], input.Name, input.Kind, slots[i], i < _stats.Count ? _stats[i] : null, _hidden.Contains(_keys[i]))).ToList();
+        StatsTable.Fill(Stats, rows, _to - _from, ToggleHidden);
+    }
+
+    /// <summary>色と軸は全部の線で決めてから、隠した線を外す(隠しても残りの線の色と軸が変わらない)。</summary>
+    private List<ChartSeries> VisibleSeries() =>
+        [.. SeriesStyle.Build(_inputs).Where((_, i) => i >= _keys.Count || !_hidden.Contains(_keys[i]))];
+
+    /// <summary>統計の表の行を押した:その線を隠す / 出す(選択は外さない)。表を作り直すので、押した行にフォーカスを戻す。</summary>
+    private void ToggleHidden(SensorKey key)
+    {
+        var hadFocus = Stats.IsKeyboardFocusWithin;
+        if (!_hidden.Remove(key))
+        {
+            _hidden.Add(key);
+        }
+        Render();
+        if (hadFocus)
+        {
+            Stats.Children.OfType<FrameworkElement>()
+                .FirstOrDefault(b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "History.Stats." + key.Identifier)
+                ?.Focus();
+        }
     }
 
     private void RenderScatter(ScatterResult? result)
     {
         _lastScatter = result;
-        Legend.Children.Clear();
+        Stats.Children.Clear();
         var xc = Choice(_x);
         var yc = Choice(_y);
         if (result is null || xc is null || yc is null)
@@ -427,11 +603,13 @@ public partial class HistoryPage : UserControl, IPage
     private void ShowEmpty(string text)
     {
         _inputs = [];
+        _keys = [];
+        _stats = [];
         _lastScatter = null;
         Chart.EmptyText = text;
         Chart.SetData([], _from, _to);
         Scatter.SetData([], "", "", v => "", v => "");
-        Legend.Children.Clear();
+        Stats.Children.Clear();
         SetOverlay(null, link: false);
         FooterText.Visibility = Visibility.Collapsed;
     }
@@ -482,6 +660,8 @@ public partial class HistoryPage : UserControl, IPage
             Sensors.ItemsSource = items;
         }
 
+        SensorsEmpty.Visibility = !_scatter && _columns.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
         // 散布図の候補: ログにある列のあとに、ログに無いセンサー(選ぶと案内が出る)
         var logged = _columns.Select(c => new ScatterChoice(c.Key, c.Kind, NameOf(c.Key, c.Header, c.Kind), true)).ToList();
         var known = logged.Select(c => c.Key).ToHashSet();
@@ -523,6 +703,7 @@ public partial class HistoryPage : UserControl, IPage
         if (!item.IsChecked)
         {
             _selected.Remove(item.Key);
+            _hidden.Remove(item.Key);
             Load();
             return;
         }
@@ -550,6 +731,7 @@ public partial class HistoryPage : UserControl, IPage
         Chart.Visibility = _scatter ? Visibility.Collapsed : Visibility.Visible;
         Scatter.Visibility = _scatter ? Visibility.Visible : Visibility.Collapsed;
         SensorsHeading.Text = _scatter ? "散布図の値" : "値";
+        ZoomHint.Visibility = _scatter ? Visibility.Collapsed : Visibility.Visible;
         Load();
     }
 
@@ -599,7 +781,15 @@ public partial class HistoryPage : UserControl, IPage
         RefreshMarkerList();
         if (!_scatter)
         {
-            Chart.SetData(SeriesStyle.Build(_inputs), _from, _to, ChartMarkers());
+            Chart.SetData(VisibleSeries(), _from, _to, ChartMarkers());
+        }
+    }
+
+    private void OnZoomToMarker(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MarkerRow row)
+        {
+            Zoom(row.AtUtc - MarkerZoomHalf, row.AtUtc + MarkerZoomHalf);
         }
     }
 

@@ -61,8 +61,15 @@ public static class SkinManager
     }
 
     /// <summary>Windows の「テキストのサイズ」(100〜225%)。読めなければ 1.0。</summary>
+    /// <summary>試験と撮影用: Windows の「テキストのサイズ」の代わりに使う倍率(null なら Windows の値)。</summary>
+    public static double? TextScaleOverride { get; set; }
+
     private static double TextScale()
     {
+        if (TextScaleOverride is { } forced)
+        {
+            return forced;
+        }
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Accessibility");

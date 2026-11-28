@@ -1,5 +1,6 @@
-// 構成図の中身の組み立ての試験: 箱の親子、GPU とドライブの名前の照合、容量の書式、PC を特定できる値を持たないこと。
+// 構成図の中身の組み立ての試験: 箱の親子、GPU とドライブの名前の照合、ファンの列、容量の書式、印の文字。
 using RigSight.App.Pages.Topology;
+using RigSight.Core.Alerts;
 using RigSight.Core.Catalog;
 using RigSight.Core.Model;
 
@@ -108,6 +109,55 @@ public sealed class TopologyModelTests
         Assert.Empty(storage.Children[1].Values);
         Assert.Equal(["温度"], storage.Children[2].Values.Select(v => v.Label));
     }
+
+    [Fact]
+    public void Build_回っているファンがある_最後にファンの箱と1つずつの箱を足す()
+    {
+        var fans = new List<FanRow>
+        {
+            new(new SensorKey("/lpc/nct0000/fan/1"), "CPU ファン", 1555),
+            new(new SensorKey("/lpc/nct0000/fan/2"), "Fan #2", 640),
+        };
+
+        var root = TopologyModel.Build(Info(), Catalog(), fans);
+
+        var group = root.Children[^1];
+        Assert.Equal(["CPU", "GPU", "メモリ", "ストレージ", "ファン"], root.Children.Select(c => c.Title));
+        Assert.Equal("2 個", group.Name);
+        Assert.Equal(DeviceKind.Motherboard, group.Device);
+        Assert.Equal(["CPU ファン", "Fan #2"], group.Children.Select(c => c.Name));
+        Assert.Equal("回転数", group.Children[0].Values.Single().Label);
+        Assert.True(group.Children[0].Values.Single().HideLabel);
+        Assert.Equal("/lpc/nct0000/fan/2", group.Children[1].Values.Single().Ref);
+        Assert.Equal(SensorKind.Fan, group.Children[1].Values.Single().Kind);
+        Assert.All(group.Children, c => Assert.Equal(DeviceKind.Motherboard, c.Device));
+    }
+
+    [Fact]
+    public void Build_回っているファンが無い_ファンの箱を作らない()
+    {
+        Assert.DoesNotContain(TopologyModel.Build(Info(), Catalog(), []).Children, c => c.Title == "ファン");
+        Assert.DoesNotContain(TopologyModel.Build(Info(), Catalog(), null).Children, c => c.Title == "ファン");
+    }
+
+    [Fact]
+    public void FanStamp_鍵の組だけで決まる_回転数や名前が変わっても同じ()
+    {
+        var a = new List<FanRow> { new(new SensorKey("/lpc/nct0000/fan/1"), "CPU ファン", 1555) };
+        var b = new List<FanRow> { new(new SensorKey("/lpc/nct0000/fan/1"), "別の名前", 900) };
+        var c = new List<FanRow> { new(new SensorKey("/lpc/nct0000/fan/1"), "CPU ファン", 1555), new(new SensorKey("/lpc/nct0000/fan/2"), "Fan #2", 640) };
+
+        Assert.Equal(TopologyModel.FanStamp(a), TopologyModel.FanStamp(b));
+        Assert.NotEqual(TopologyModel.FanStamp(a), TopologyModel.FanStamp(c));
+        Assert.Equal("", TopologyModel.FanStamp([]));
+    }
+
+    [Theory]
+    [InlineData(AlertLevel.None, null)]
+    [InlineData(AlertLevel.Amber, "注意")]
+    [InlineData(AlertLevel.Red, "警告")]
+    public void BadgeText_基準を超えたときだけ文字の印(AlertLevel level, string? expected) =>
+        Assert.Equal(expected, TopologyModel.BadgeText(level));
 
     [Theory]
     [InlineData(null, "取得できません")]

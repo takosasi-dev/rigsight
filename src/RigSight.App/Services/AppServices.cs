@@ -3,6 +3,7 @@
 // センサー源・時計・置き場所は外から受け取るので、本番(LHM)でも撮影や試験(作り物)でも同じ組み立てで動く。
 using RigSight.Core.Alerts;
 using RigSight.Core.Catalog;
+using RigSight.Core.Fps;
 using RigSight.Core.Infra;
 using RigSight.Core.Log;
 using RigSight.Core.Model;
@@ -10,6 +11,7 @@ using RigSight.Core.Records;
 using RigSight.Core.Sampling;
 using RigSight.Core.Sessions;
 using RigSight.Core.Settings;
+using RigSight.Core.Update;
 using RigSight.Core.Watch;
 using Serilog;
 
@@ -32,7 +34,11 @@ public sealed record AppEnvironment(
     Func<PowerSnapshot> ReadPower,
     Func<DateTime> LastInputUtc,
     /// <summary>UI スレッドで実行する。撮影・試験ではその場で実行する物を渡す。</summary>
-    Action<Action> PostToUi);
+    Action<Action> PostToUi,
+    /// <summary>Present の記録の取得元(FPS)。null なら FPS の機能を出さない。</summary>
+    IPresentFeed? Presents = null,
+    /// <summary>公開中の版の一覧の取得元(新しい版の確認)。null なら確認の機能を出さない。</summary>
+    IReleaseFeed? Releases = null);
 
 public sealed class AppServices : IDisposable, INotifier
 {
@@ -68,6 +74,7 @@ public sealed class AppServices : IDisposable, INotifier
         SettingsWereBroken = loaded.BrokenRenamedTo is not null;
 
         Hub = new SampleHub(env.Source, Clock, Log, EffectiveIntervalMs);
+        AttachFps();
         Ring = new RingBufferStore(EffectiveIntervalMs);
         LogWriter = new CsvLogWriter(Paths, Clock, Log);
         Alerts = new AlertEngine();
@@ -78,6 +85,8 @@ public sealed class AppServices : IDisposable, INotifier
         Markers = new MarkerStore(Paths, Clock, Log);
         ConfigChanges = new ConfigChangeDetector(Paths, Clock, Log);
         StorageHistory = new StorageHistory(Paths, Clock, Log);
+        AlertHistory = new AlertHistory(Paths, Clock, Log);
+        QueueRecordNotices();
 
         Hub.SampleArrived += OnSampleArrived;
         Hub.SensorsChanged += OnSensorsChanged;
@@ -103,6 +112,8 @@ public sealed class AppServices : IDisposable, INotifier
     public MarkerStore Markers { get; }
     public ConfigChangeDetector ConfigChanges { get; }
     public StorageHistory StorageHistory { get; }
+    /// <summary>アラートの発報の履歴(新しい物は AlertHistoryChanged で知らせる)。</summary>
+    public AlertHistory AlertHistory { get; }
 
     /// <summary>今のセンサーの一覧(別名・代表センサーつき)。再スキャンや設定の変更で新しい実体に替わる。</summary>
     public SensorCatalog Catalog => _catalog;
@@ -139,6 +150,8 @@ public sealed class AppServices : IDisposable, INotifier
     public event Action<SamplingHealth>? HealthChanged;
     public event Action<LogState>? LogStateChanged;
     public event Action<AlertFiring>? AlertFired;
+    /// <summary>発報の履歴に足された・消された。</summary>
+    public event Action? AlertHistoryChanged;
     /// <summary>セッションが始まった・終わった・消えた。</summary>
     public event Action? SessionChanged;
     public event Action? MarkersChanged;
@@ -154,6 +167,7 @@ public sealed class AppServices : IDisposable, INotifier
         ApplySettings(raise: false);
         Hub.Start();
         Task.Run(LoadStatic);
+        StartUpdateChecks();
     }
 
     /// <summary>撮影・試験用: スレッドを使わずに開き、仕様もその場で読む。値は PumpOnce で進める。</summary>
@@ -201,7 +215,9 @@ public sealed class AppServices : IDisposable, INotifier
             return;
         }
         _disposed = true;
+        StopUpdateChecks();
         Hub.Dispose();
+        _env.Presents?.Dispose(); // FPS の ETW のセッションを必ず止める
         // 記録中のセッションは「アプリの終了」として残す(E-34)
         Sessions.Stop(SessionEndReason.AppExit);
         LogWriter.Dispose();
@@ -247,6 +263,7 @@ public sealed class AppServices : IDisposable, INotifier
         Energy.IntervalMs = interval;
         AutoSession.Configure(Settings.AutoSession);
         IdleWatcher.Configure(Settings.IdleAlert);
+        Fps?.Configure(Settings.Fps);
         var catalogChanged = RebuildCatalog();
         if (raise)
         {
@@ -363,6 +380,33 @@ public sealed class AppServices : IDisposable, INotifier
         SessionChanged?.Invoke();
     }
 
+    /// <summary>名前を付けて手動のセッションを始める(null か空白なら既定の名前)。記録中なら何もしない。</summary>
+    public void StartSession(string? name)
+    {
+        if (Sessions.Active is null || Sessions.Active.IsAuto)
+        {
+            Sessions.Start(name, isAuto: false);
+            SessionChanged?.Invoke();
+        }
+    }
+
+    /// <summary>セッションの名前を変える(記録中も可)。名前が正しくなければ false。</summary>
+    public bool RenameSession(Guid id, string name)
+    {
+        if (!SessionRecorder.IsValidName(name) || !Sessions.Rename(id, name))
+        {
+            return false;
+        }
+        SessionChanged?.Invoke();
+        return true;
+    }
+
+    public void ClearAlertHistory()
+    {
+        AlertHistory.Clear();
+        AlertHistoryChanged?.Invoke();
+    }
+
     public Marker AddMarker(string? label = null)
     {
         var marker = Markers.Add(Clock.UtcNow, MarkerStore.IsValidLabel(label) ? label! : MarkerStore.DefaultLabel);
@@ -425,6 +469,33 @@ public sealed class AppServices : IDisposable, INotifier
         }
     }
 
+    /// <summary>
+    /// 起動の時: 壊れて改名した記録のファイル(9.16)と、前回の異常終了で残ったセッション(E-34)を、トレイの通知で1回ずつ知らせる
+    /// (トレイができるまでは溜めておく)。
+    /// </summary>
+    private void QueueRecordNotices()
+    {
+        var renamed = new List<string>();
+        if (Sessions.BrokenRenamedTo is { } s)
+        {
+            renamed.Add(s);
+        }
+        renamed.AddRange(Markers.RenamedBrokenFiles);
+        renamed.AddRange(Energy.RenamedBrokenFiles);
+        renamed.AddRange(ConfigChanges.RenamedBrokenFiles);
+        renamed.AddRange(StorageHistory.RenamedBrokenFiles);
+        renamed.AddRange(AlertHistory.RenamedBrokenFiles);
+        if (renamed.Count > 0)
+        {
+            var more = renamed.Count > 1 ? $" ほか {renamed.Count - 1} 件" : "";
+            Notify("RigSight 記録", $"壊れていた記録のファイルを {Path.GetFileName(renamed[0])} に改名し、空から始めました{more}");
+        }
+        if (Sessions.Abandoned is { } mark)
+        {
+            Notify("RigSight セッション", SessionRecorder.AbandonedText(mark));
+        }
+    }
+
     // ---- 取得スレッド ----
 
     private void OnSensorsChanged()
@@ -443,7 +514,7 @@ public sealed class AppServices : IDisposable, INotifier
 
         var fired = Alerts.Evaluate(batch);
         var power = _power.Line;
-        Sessions.OnSample(batch, catalog, power, Alerts.Hot);
+        Sessions.OnSample(batch, catalog, power, Alerts.Hot, FpsTargetName);
         var wasActive = Sessions.Active?.Id;
         AutoSession.OnSample(batch, catalog);
         if (Sessions.Active?.Id != wasActive)
@@ -466,7 +537,12 @@ public sealed class AppServices : IDisposable, INotifier
         foreach (var f in fired)
         {
             Log.Information("アラートの発報: {Name} {Value}(通知 {Notify})", f.DisplayName, f.Value, f.Notify);
+            AlertHistory.Add(f);
             _env.PostToUi(() => AlertFired?.Invoke(f));
+        }
+        if (fired.Count > 0)
+        {
+            _env.PostToUi(() => AlertHistoryChanged?.Invoke());
         }
 
         // 画面へは最新の1回分だけ。UI が遅れている間に来た分は上書きする
@@ -569,9 +645,45 @@ public sealed class AppServices : IDisposable, INotifier
         return sensor is null ? null : batch.Values.GetValueOrDefault(sensor.Key);
     }
 
+    // ---- FPS の計測----
+
+    /// <summary>FPS の計測。取得元(Presents)かプロセスの一覧が無ければ null(FPS の機能を出さない)。</summary>
+    public FpsMeter? Fps { get; private set; }
+
+    /// <summary>今の FPS の対象のプロセスの名前。対象が無い・測っていなければ null。</summary>
+    public string? FpsTargetName => Fps is { Enabled: true } f ? f.TargetName : null;
+
+    private void AttachFps()
+    {
+        if (_env.Presents is { } presents && _env.Processes is { } processes)
+        {
+            Fps = new FpsMeter(presents, processes, Log);
+            Hub.AttachFps(Fps);
+        }
+    }
+
     private static string FirstLine(string text)
     {
         var i = text.IndexOfAny(['\r', '\n']);
         return i < 0 ? text : text[..i];
+    }
+
+    // ---- 新しい版の確認----
+
+    private Net.UpdateChecker? _updates;
+
+    /// <summary>新しい版の確認。取得元(AppEnvironment.Releases)が無ければ null で、確認の UI を出さない。UI スレッドで読む。</summary>
+    public Net.UpdateChecker? Updates => _updates ??= _env.Releases is { } feed ? CreateUpdateChecker(feed) : null;
+
+    /// <summary>取得元を指定して作る(撮影は作り物の取得元を渡す)。</summary>
+    internal Net.UpdateChecker CreateUpdateChecker(IReleaseFeed feed) =>
+        new(feed, typeof(AppServices).Assembly.GetName().Version ?? new Version(0, 0, 0), Clock, Log, _env.PostToUi, () => Settings.Update, Commit, this);
+
+    private void StartUpdateChecks() => Updates?.StartSchedule();
+
+    private void StopUpdateChecks()
+    {
+        _updates?.Dispose();
+        (_env.Releases as IDisposable)?.Dispose();
     }
 }

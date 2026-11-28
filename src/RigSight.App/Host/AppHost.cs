@@ -96,7 +96,9 @@ public sealed class AppHost
 
         var clock = new SystemClock();
         var env = new AppEnvironment(Paths, clock, _log, new LhmSensorSource(_log), new StaticInfoReader(_log), new SystemProcesses(),
-            PowerStatusReader.Read, () => InputNative.LastInputUtc(clock.UtcNow), a => _dispatcher.BeginInvoke(a));
+            PowerStatusReader.Read, () => InputNative.LastInputUtc(clock.UtcNow), a => _dispatcher.BeginInvoke(a),
+            Presents: new Sensors.Fps.EtwPresentFeed(_log),
+            Releases: new Net.GitHubReleaseFeed(typeof(AppHost).Assembly.GetName().Version ?? new Version(0, 0, 0)));
         var services = _services = new AppServices(env);
         var shell = _shell = new ShellController(services);
         var overlay = _overlay = new OverlayController(services);
@@ -109,6 +111,7 @@ public sealed class AppHost
         // 設定のページが、自動起動のタスクとホットキーの登録の成否を読めるようにつなぐ
         Pages.SettingsPage.AutoStart = AutoStart;
         Pages.SettingsPage.HotkeyFailures = () => hotkeys.Failures;
+        Pages.Settings.AboutView.Updates = services.Updates;
         Task.Run(AutoStart.Refresh);
         services.Start();
         NotifyStartupWarnings(services);

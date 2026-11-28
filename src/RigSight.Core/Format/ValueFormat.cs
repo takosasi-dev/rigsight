@@ -26,6 +26,8 @@ public static class ValueFormat
         SensorKind.SmallData => "MB",
         SensorKind.Throughput => "B/s",
         SensorKind.Frequency => "Hz",
+        SensorKind.FrameRate => "fps",
+        SensorKind.FrameTime => "ms",
         _ => "",
     };
 
@@ -45,6 +47,8 @@ public static class ValueFormat
         SensorKind.Frequency => "周波数",
         SensorKind.Factor => "係数",
         SensorKind.TimeSpan => "時間",
+        SensorKind.FrameRate => "フレームレート",
+        SensorKind.FrameTime => "フレーム時間",
         _ => "その他",
     };
 
@@ -52,7 +56,7 @@ public static class ValueFormat
     public static int Decimals(SensorKind kind) => kind switch
     {
         SensorKind.Clock or SensorKind.Fan or SensorKind.Control or SensorKind.SmallData
-            or SensorKind.Frequency or SensorKind.TimeSpan => 0,
+            or SensorKind.Frequency or SensorKind.TimeSpan or SensorKind.FrameRate => 0,
         SensorKind.Current or SensorKind.Data => 2,
         SensorKind.Voltage or SensorKind.Factor => 3,
         _ => 1,

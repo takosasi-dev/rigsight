@@ -15,6 +15,9 @@ public sealed record AppPaths(string Root)
     public string SnapshotFile => Path.Combine(Root, "snapshot.json");
     public string ConfigChangesFile => Path.Combine(Root, "config-changes.json");
     public string StorageHistoryFile => Path.Combine(Root, "storage-history.json");
+    public string AlertHistoryFile => Path.Combine(Root, "alert-history.json");
+    /// <summary>セッションを記録している間だけ置く印(異常終了を次の起動で知るため)。</summary>
+    public string ActiveSessionFile => Path.Combine(Root, "session-active.json");
 
     public string LogFolder(string? configured) => string.IsNullOrWhiteSpace(configured) ? DefaultLogFolder : configured;
 }

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using RigSight.App.Controls;
 
 namespace RigSight.App.Pages.Dashboard;
 
@@ -43,6 +44,13 @@ internal static class Ui
         return t;
     }
 
+    /// <summary>文字の倍率(Windows の「テキストのサイズ」・ハイコントラスト。SkinManager が Type.Scale に入れる)。</summary>
+    public static double TextScale() => Application.Current?.TryFindResource("Type.Scale") is double s ? s : 1.0;
+
+    /// <summary>カードの値の列の幅: スキンの幅に文字の倍率を掛ける(文字を大きくしても値の名前が切れないように)。</summary>
+    public static double ValueColumnWidth() =>
+        (Application.Current?.TryFindResource("Skin.ValueColumn") is GridLength g && g.IsAbsolute ? g.Value : 190) * TextScale();
+
     public static Button Button(string text, string? automationId, RoutedEventHandler click, string? style = null)
     {
         var b = new Button { Content = text };
@@ -65,6 +73,16 @@ internal static class Ui
         t.SetResourceReference(TextBlock.FontFamilyProperty, text.All(c => c < 128) ? "Font.Number" : "Font.Body");
         t.SetResourceReference(TextBlock.FontSizeProperty, "Type.Heading");
         t.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Text");
+        return t;
+    }
+
+    /// <summary>カードの題。Heading と同じ書体と大きさで、字間を広げるスキンでは英字の字間を広げる(画面設計書 4.1)。</summary>
+    public static SpacedText SpacedHeading(string text)
+    {
+        var t = new SpacedText { Text = text, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+        t.SetResourceReference(SpacedText.FontFamilyProperty, text.All(c => c < 128) ? "Font.Number" : "Font.Body");
+        t.SetResourceReference(SpacedText.FontSizeProperty, "Type.Heading");
+        t.SetResourceReference(SpacedText.ForegroundProperty, "Brush.Text");
         return t;
     }
 }

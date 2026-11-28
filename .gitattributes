@@ -9,3 +9,4 @@ CLAUDE.md export-ignore
 INTERFACES.md export-ignore
 docs/dev/** export-ignore
 tools/sync_public.py export-ignore
+wtguard.toml export-ignore

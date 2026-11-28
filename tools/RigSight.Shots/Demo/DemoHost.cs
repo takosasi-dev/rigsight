@@ -65,7 +65,9 @@ public sealed class DemoHost
     /// <param name="configure">値を進める前に設定を変える(保存はこちらで行う)。</param>
     /// <param name="withMotherboard">false でノート PC のように、マザーボードのセンサーを 0 個にする。</param>
     /// <param name="pawnIo">false で「PawnIO が入っていない」の帯が出る。</param>
-    public static DemoHost Create(int seconds = 600, Action<AppSettings>? configure = null, bool withMotherboard = true, bool pawnIo = true, bool onBattery = false)
+    /// <param name="fps">true で作り物の Present の取得元を渡し、FPS の計測をオンにする(本物の ETW は使わない)。</param>
+    public static DemoHost Create(int seconds = 600, Action<AppSettings>? configure = null, bool withMotherboard = true, bool pawnIo = true, bool onBattery = false,
+        bool fps = false, bool fpsUnavailable = false)
     {
         // 画面にフォルダの場所が出る所があるので、利用者の名前を含まない共用のフォルダの下に置く
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments), "RigSightDemo", Guid.NewGuid().ToString("N")[..8]);
@@ -78,7 +80,8 @@ public sealed class DemoHost
             new DemoProcessSource(),
             () => new PowerSnapshot(onBattery ? PowerLine.Battery : PowerLine.Ac, onBattery),
             () => clock.UtcNow,
-            action => action());
+            action => action(),
+            Presents: fps ? new DemoPresentFeed(clock) { Unavailable = fpsUnavailable } : null);
         var services = new AppServices(env);
         var s = services.Settings;
 
@@ -94,6 +97,7 @@ public sealed class DemoHost
         // 撮影の道具が当てたスキンを設定にも入れる(メインウィンドウが設定のスキンを当て直すため)
         s.Skin = RigSight.App.Themes.SkinManager.Current.Id;
         s.Mode = RigSight.App.Themes.SkinManager.Current.Mode;
+        s.Fps.Enabled = fps;
         configure?.Invoke(s);
         services.Commit();
         services.StartSynchronously();

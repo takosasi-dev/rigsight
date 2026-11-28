@@ -9,17 +9,17 @@
       <Grid MinHeight="32" AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding Name}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" MinWidth="120" />
-          <ColumnDefinition Width="128" />
-          <ColumnDefinition Width="72" />
-          <ColumnDefinition Width="96" />
+          <ColumnDefinition Width="Auto" MinWidth="128" SharedSizeGroup="SessionStart" />
+          <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="SessionLength" />
+          <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="SessionEnd" />
           <ColumnDefinition Width="2*" MinWidth="160" />
           <ColumnDefinition Width="32" />
         </Grid.ColumnDefinitions>
         <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip="{Binding Name}"
                    FontSize="{DynamicResource Type.Table}" />
-        <TextBlock Grid.Column="1" Text="{Binding Start}" VerticalAlignment="Center" FontSize="{DynamicResource Type.Table}" Typography.NumeralAlignment="Tabular" />
-        <TextBlock Grid.Column="2" Text="{Binding Length}" VerticalAlignment="Center" FontSize="{DynamicResource Type.Table}" Typography.NumeralAlignment="Tabular" />
-        <TextBlock Grid.Column="3" Text="{Binding EndReason}" VerticalAlignment="Center" FontSize="{DynamicResource Type.Table}" />
+        <TextBlock Grid.Column="1" Text="{Binding Start}" VerticalAlignment="Center" Margin="0,0,12,0" FontSize="{DynamicResource Type.Table}" Typography.NumeralAlignment="Tabular" />
+        <TextBlock Grid.Column="2" Text="{Binding Length}" VerticalAlignment="Center" Margin="0,0,12,0" FontSize="{DynamicResource Type.Table}" Typography.NumeralAlignment="Tabular" />
+        <TextBlock Grid.Column="3" Text="{Binding EndReason}" VerticalAlignment="Center" Margin="0,0,12,0" FontSize="{DynamicResource Type.Table}" />
         <TextBlock Grid.Column="4" Text="{Binding Conclusion}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
                    ToolTip="{Binding Conclusion}" FontSize="{DynamicResource Type.Table}" />
         <Button Grid.Column="5" Style="{DynamicResource Style.Button.Icon}" Click="OnDelete" ToolTip="消す"
@@ -48,23 +48,51 @@
 
     <!-- 記録中の帯 / 始めるボタン -->
     <Grid x:Name="SessionBar" Grid.Row="1" Margin="0,0,0,16" AutomationProperties.AutomationId="Session.Bar">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
       <Border x:Name="RecordingBand" Visibility="Collapsed" Style="{DynamicResource Style.Banner.Note}">
         <DockPanel>
           <Button x:Name="StopButton" DockPanel.Dock="Right" Content="終了" Style="{DynamicResource Style.Button.Small}" Click="OnToggle"
                   MinWidth="72" AutomationProperties.AutomationId="Session.Stop" />
+          <Button x:Name="ActiveRenameButton" DockPanel.Dock="Right" Content="名前を変える" Style="{DynamicResource Style.Button.Small}" Click="OnActiveRename"
+                  Padding="12,0" Margin="0,0,8,0" AutomationProperties.AutomationId="Session.ActiveRename" />
           <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{DynamicResource Brush.Danger}" VerticalAlignment="Center" />
+          <!-- 名前を変えている間は、文字の代わりに入力欄を出す -->
+          <StackPanel x:Name="ActiveRenameEditor" DockPanel.Dock="Left" Orientation="Horizontal" Margin="10,0,12,0" Visibility="Collapsed">
+            <TextBox x:Name="ActiveNameBox" Width="240" MinHeight="28" MaxLength="30" VerticalContentAlignment="Center" PreviewKeyDown="OnActiveNameKeyDown"
+                     AutomationProperties.AutomationId="Session.ActiveName" AutomationProperties.Name="記録中のセッションの名前" />
+            <Button Content="保存" Style="{DynamicResource Style.Button.Small}" Click="OnActiveRenameSave" Margin="8,0,0,0" MinWidth="64"
+                    AutomationProperties.AutomationId="Session.ActiveRename.Save" />
+            <Button Content="やめる" Style="{DynamicResource Style.Button.Small}" Click="OnActiveRenameCancel" Margin="8,0,0,0" MinWidth="64"
+                    AutomationProperties.AutomationId="Session.ActiveRename.Cancel" />
+          </StackPanel>
           <TextBlock x:Name="RecordingText" Margin="10,0,12,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Note.Text}"
                      FontSize="{DynamicResource Type.Table}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis"
                      AutomationProperties.AutomationId="Session.Elapsed" />
         </DockPanel>
       </Border>
-      <Button x:Name="StartButton" HorizontalAlignment="Left" Click="OnToggle" Style="{DynamicResource Style.Button.Primary}"
-              AutomationProperties.AutomationId="Session.Start" />
+      <!-- 名前を付けて始める(空なら開始の日時の名前) -->
+      <StackPanel x:Name="StartArea" Orientation="Horizontal" HorizontalAlignment="Left">
+        <Grid Width="240" Margin="0,0,8,0">
+          <TextBox x:Name="StartNameBox" MinHeight="36" MaxLength="30" VerticalContentAlignment="Center" TextChanged="OnStartNameChanged"
+                   PreviewKeyDown="OnStartNameKeyDown"
+                   AutomationProperties.AutomationId="Session.StartName" AutomationProperties.Name="始めるセッションの名前(空なら開始の日時)" />
+          <TextBlock x:Name="StartNameHint" Text="名前(空なら開始の日時)" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,0,0"
+                     FontSize="{DynamicResource Type.Table}" Foreground="{DynamicResource Brush.Sub}" />
+        </Grid>
+        <Button x:Name="StartButton" Click="OnStart" Style="{DynamicResource Style.Button.Primary}"
+                AutomationProperties.AutomationId="Session.Start" />
+      </StackPanel>
+      <TextBlock x:Name="BarError" Grid.Row="1" Margin="0,4,0,0" Style="{DynamicResource Style.Text.Error}"
+                 Foreground="{DynamicResource Brush.Danger}" Visibility="Collapsed" AutomationProperties.AutomationId="Session.NameError" />
     </Grid>
 
     <!-- 一覧 -->
-    <Grid x:Name="ListArea" Grid.Row="2" Margin="0,0,0,20">
+    <Grid x:Name="ListArea" Grid.Row="2" Margin="0,0,0,20" Grid.IsSharedSizeScope="True">
       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
@@ -74,9 +102,9 @@
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MinWidth="120" />
-            <ColumnDefinition Width="128" />
-            <ColumnDefinition Width="72" />
-            <ColumnDefinition Width="96" />
+            <ColumnDefinition Width="Auto" MinWidth="128" SharedSizeGroup="SessionStart" />
+            <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="SessionLength" />
+            <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="SessionEnd" />
             <ColumnDefinition Width="2*" MinWidth="160" />
             <ColumnDefinition Width="32" />
           </Grid.ColumnDefinitions>
@@ -87,14 +115,26 @@
           <TextBlock Grid.Column="4" Text="診断の結論" Style="{DynamicResource Style.Text.Caption}" />
         </Grid>
       </ListBoxItem>
-      <!-- 高さを決めて仮想化を保つ -->
-      <ListBox x:Name="SessionList" Grid.Row="1" Height="164" Style="{DynamicResource Style.List}" ItemContainerStyle="{DynamicResource Style.ListRow}"
+      <!-- 高さの上限を決めて仮想化を保つ(数件のときは中身の高さまで縮め、診断を上に寄せる) -->
+      <ListBox x:Name="SessionList" Grid.Row="1" MaxHeight="196" VerticalAlignment="Top" Style="{DynamicResource Style.List}" ItemContainerStyle="{DynamicResource Style.ListRow}"
                ItemTemplate="{StaticResource SessionRowTemplate}" HorizontalContentAlignment="Stretch"
                Background="{DynamicResource Brush.Surface}" Foreground="{DynamicResource Brush.Text}" BorderBrush="{DynamicResource Brush.Stroke}"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
                SelectionMode="Extended" SelectionChanged="OnSelectionChanged" PreviewKeyDown="OnListKeyDown"
                AutomationProperties.AutomationId="Session.List" AutomationProperties.Name="セッションの一覧" />
-      <TextBlock Grid.Row="2" Text="Ctrl キーを押しながら2つ選ぶと比べられます" Style="{DynamicResource Style.Text.Caption}" Margin="0,8,0,0" />
+      <DockPanel Grid.Row="2" Margin="0,8,0,0" LastChildFill="False">
+        <!-- 1つだけ選んでいるときは、その名前を変えられる -->
+        <StackPanel x:Name="RenameArea" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
+          <TextBlock Text="名前" Style="{DynamicResource Style.Text.Body}" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <TextBox x:Name="RenameBox" Width="240" MinHeight="28" MaxLength="30" VerticalContentAlignment="Center" PreviewKeyDown="OnRenameKeyDown"
+                   AutomationProperties.AutomationId="Session.RenameBox" AutomationProperties.Name="選んだセッションの名前" />
+          <Button x:Name="RenameButton" Content="名前を変える" Style="{DynamicResource Style.Button.Small}" Click="OnRename" Padding="12,0" Margin="8,0,0,0"
+                  AutomationProperties.AutomationId="Session.Rename" />
+        </StackPanel>
+        <TextBlock DockPanel.Dock="Left" Text="Ctrl キーを押しながら2つ選ぶと比べられます" Style="{DynamicResource Style.Text.Caption}" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBlock x:Name="RenameError" Grid.Row="3" HorizontalAlignment="Right" Margin="0,4,0,0" Style="{DynamicResource Style.Text.Error}"
+                 Foreground="{DynamicResource Brush.Danger}" Visibility="Collapsed" AutomationProperties.AutomationId="Session.RenameError" />
     </Grid>
 
     <StackPanel x:Name="EmptyState" Grid.Row="2" Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"

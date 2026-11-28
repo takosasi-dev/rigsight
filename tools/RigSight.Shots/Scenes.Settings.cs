@@ -25,6 +25,7 @@ public static partial class Scenes
         {
             list.Add(new(name, 1280, 860, description, () =>
             {
+                AboutView.Updates = null;
                 SettingsPage.AutoStart = new DemoAutoStart();
                 SettingsPage.HotkeyFailures = () => ["Marker"];
                 return HPage(PageId.Settings, section, s =>
@@ -65,12 +66,73 @@ public static partial class Scenes
             SettingsPage.HotkeyFailures = null;
             return HPage(PageId.Settings, SettingsSection.SamplingAndLog);
         }) { AllSkins = false });
+        // 最小の窓(1024 × 700)で、どの分類も下の項目まで届くか(流れるか)を見る。小窓はセンサーを上限の 8 個にする
+        foreach (var section in Enum.GetValues<SettingsSection>())
+        {
+            list.Add(new($"settings-{section.ToString().ToLowerInvariant()}-small", 1024, 700, $"設定: 最小の窓({section})", () =>
+            {
+                SettingsPage.AutoStart = new DemoAutoStart();
+                SettingsPage.HotkeyFailures = () => ["Marker"];
+                return HPage(PageId.Settings, section, s => s.Mini.Sensors =
+                [
+                    RigSight.Core.Catalog.RoleIds.CpuTemperature, RigSight.Core.Catalog.RoleIds.CpuLoad, RigSight.Core.Catalog.RoleIds.CpuPower,
+                    RigSight.Core.Catalog.RoleIds.GpuTemperature, RigSight.Core.Catalog.RoleIds.GpuLoad, RigSight.Core.Catalog.RoleIds.GpuPower,
+                    RigSight.Core.Catalog.RoleIds.MemoryLoad, RigSight.Core.Catalog.RoleIds.MotherboardTemperature,
+                ]);
+            }) { AllSkins = false });
+        }
         list.Add(new("settings-tray-none", 1024, 700, "設定: 自動起動の窓口が無い版", () =>
         {
             SettingsPage.AutoStart = null;
             SettingsPage.HotkeyFailures = null;
             return HPage(PageId.Settings, SettingsSection.TrayAndAutoStart);
         }) { AllSkins = false });
+        AddUpdateScenes(list);
+    }
+
+    // ---- 新しい版の確認。作り物の取得元だけ(本物の通信はしない)----
+
+    private static void AddUpdateScenes(List<Scene> list)
+    {
+        Func<Version, Task<string>> newer = v => Task.FromResult(Releases($"v{v.Major}.{v.Minor + 2}.0", $"v{v.Major}.{v.Minor + 1}.0", "v" + v.ToString(3)));
+        (string Name, string Description, int Width, int Height, bool Daily, Func<Version, Task<string>> Fetch)[] cases =
+        [
+            ("settings-about-update-newer", "設定: このソフトについて(新しい版あり・1 日 1 回の確認がオン)", 1280, 860, true, newer),
+            ("settings-about-update-latest", "設定: このソフトについて(最新)", 1280, 860, false,
+                v => Task.FromResult(Releases("v" + v.ToString(3), "v0.1.0"))),
+            ("settings-about-update-failed", "設定: このソフトについて(確認できない)", 1280, 860, false,
+                _ => Task.FromException<string>(new System.Net.Http.HttpRequestException("回線なし(撮影の作り物)"))),
+            ("settings-about-update-narrow", "設定: このソフトについて(最小の幅・新しい版あり)", 1024, 700, true, newer),
+        ];
+        foreach (var (name, description, width, height, daily, fetch) in cases)
+        {
+            list.Add(new(name, width, height, description, () =>
+            {
+                SettingsPage.AutoStart = null;
+                SettingsPage.HotkeyFailures = null;
+                AboutView.Updates = null;
+                return HPage(PageId.Settings, SettingsSection.About, s => s.Update.CheckDaily = daily, after: (host, shell) =>
+                {
+                    var checker = host.Services.CreateUpdateChecker(new DemoReleaseFeed(fetch));
+                    // 作り物は終わった Task を返すので、その場で結果まで進む
+                    checker.RunAsync(automatic: false).GetAwaiter().GetResult();
+                    AboutView.Updates = checker;
+                    PageOf<SettingsPage>(shell)?.OnShown(SettingsSection.About);
+                    AboutView.Updates = null;
+                });
+            }) { AllSkins = false });
+        }
+    }
+
+    private static string Releases(params string[] tags) =>
+        "[" + string.Join(',', tags.Select(t =>
+            $$"""{"tag_name":"{{t}}","draft":false,"prerelease":true,"html_url":"https://github.com/takosasi-dev/rigsight/releases/tag/{{t}}"}""")) + "]";
+
+    /// <summary>撮影用の取得元: 決めた応答を返すだけ。</summary>
+    private sealed class DemoReleaseFeed(Func<Version, Task<string>> fetch) : RigSight.Core.Update.IReleaseFeed
+    {
+        public Task<string> FetchReleasesJsonAsync(CancellationToken cancel) =>
+            fetch(RigSight.Core.Update.ReleaseCheck.Normalize(typeof(AboutView).Assembly.GetName().Version ?? new Version(0, 0, 0)));
     }
 
     /// <summary>撮影用の自動起動のタスク: ある・パスが違う。</summary>

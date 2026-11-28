@@ -1,6 +1,6 @@
 // セッションと診断のページ(SCR-06): 記録中の帯と経過、保存したセッションの一覧(新しい順)、1つ選ぶと診断、2つ選ぶと比較。
 // 診断は保存した計数から Core の Diagnosis で出し直す(FR-85)。3つ目を選んだら、いちばん前に選んだ物を外して2つにする。
-// 消すときは確認を出さない(仕様に確認の記載が無い)。消した後は自分で一覧を作り直す(Sessions.Delete は知らせを出さない)。
+// 名前を付けて始める・名前を変える(記録中も可)。消すときは確認を出さない(仕様に記載が無い)。消した後は自分で一覧を作り直す。
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -105,9 +105,14 @@ public partial class SessionsPage : UserControl, IPage
     private void UpdateBar()
     {
         var active = _services.Sessions.Active;
+        if (active?.Id != _shownActive)
+        {
+            // 記録中のセッションが替わったら、名前の編集はやめる
+            EndActiveRename();
+        }
         _shownActive = active?.Id;
         RecordingBand.Visibility = active is null ? Visibility.Collapsed : Visibility.Visible;
-        StartButton.Visibility = active is null ? Visibility.Visible : Visibility.Collapsed;
+        StartArea.Visibility = active is null ? Visibility.Visible : Visibility.Collapsed;
         StartButton.Content = $"セッションを始める({_services.Settings.Hotkeys.SessionToggle})";
         if (active is not null)
         {
@@ -116,6 +121,141 @@ public partial class SessionsPage : UserControl, IPage
     }
 
     private void OnToggle(object sender, RoutedEventArgs e) => _services.ToggleSession();
+
+    // ---- 名前 ----
+
+    private void OnStartNameChanged(object sender, TextChangedEventArgs e)
+    {
+        StartNameHint.Visibility = StartNameBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Ui.Show(BarError, null);
+    }
+
+    private void OnStartNameKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            StartNamed();
+            e.Handled = true;
+        }
+    }
+
+    private void OnStart(object sender, RoutedEventArgs e) => StartNamed();
+
+    private void StartNamed()
+    {
+        var text = StartNameBox.Text.Trim();
+        if (SessionText.NameError(text, allowEmpty: true) is { } error)
+        {
+            Ui.Show(BarError, error);
+            return;
+        }
+        Ui.Show(BarError, null);
+        _services.StartSession(text.Length == 0 ? null : text);
+        StartNameBox.Text = "";
+    }
+
+    private void OnActiveRename(object sender, RoutedEventArgs e) => BeginActiveRename();
+
+    /// <summary>撮影・試験用にも使う: 記録中のセッションの名前の入力欄を出す。</summary>
+    internal void BeginActiveRename()
+    {
+        if (_services.Sessions.Active is not { } active)
+        {
+            return;
+        }
+        ActiveNameBox.Text = active.Name;
+        RecordingText.Visibility = Visibility.Collapsed;
+        ActiveRenameButton.Visibility = Visibility.Collapsed;
+        ActiveRenameEditor.Visibility = Visibility.Visible;
+        ActiveNameBox.Focus();
+        ActiveNameBox.SelectAll();
+    }
+
+    private void EndActiveRename()
+    {
+        RecordingText.Visibility = Visibility.Visible;
+        ActiveRenameButton.Visibility = Visibility.Visible;
+        ActiveRenameEditor.Visibility = Visibility.Collapsed;
+        Ui.Show(BarError, null);
+    }
+
+    private void OnActiveRenameSave(object sender, RoutedEventArgs e) => SaveActiveRename();
+
+    private void OnActiveRenameCancel(object sender, RoutedEventArgs e) => EndActiveRename();
+
+    private void OnActiveNameKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            SaveActiveRename();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            EndActiveRename();
+            e.Handled = true;
+        }
+    }
+
+    private void SaveActiveRename()
+    {
+        var text = ActiveNameBox.Text.Trim();
+        if (SessionText.NameError(text, allowEmpty: false) is { } error)
+        {
+            Ui.Show(BarError, error);
+            return;
+        }
+        if (_services.Sessions.Active is { } active && !_services.RenameSession(active.Id, text))
+        {
+            Ui.Show(BarError, "名前を変えられませんでした");
+            return;
+        }
+        EndActiveRename();
+        UpdateBar();
+    }
+
+    private void OnRenameKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            RenameSelected();
+            e.Handled = true;
+        }
+    }
+
+    private void OnRename(object sender, RoutedEventArgs e) => RenameSelected();
+
+    private void RenameSelected()
+    {
+        if (_picked.Count != 1)
+        {
+            return;
+        }
+        var text = RenameBox.Text.Trim();
+        if (SessionText.NameError(text, allowEmpty: false) is { } error)
+        {
+            Ui.Show(RenameError, error);
+            return;
+        }
+        Ui.Show(RenameError, null);
+        // SessionChanged で一覧が作り直される(選んでいる物はそのまま)
+        if (!_services.RenameSession(_picked[0], text))
+        {
+            Ui.Show(RenameError, "名前を変えられませんでした");
+        }
+    }
+
+    /// <summary>1つだけ選んでいるときに、名前の欄をその名前にして出す。</summary>
+    private void UpdateRenameArea()
+    {
+        var one = _picked.Count == 1 ? _services.Sessions.Sessions.FirstOrDefault(s => s.Id == _picked[0]) : null;
+        RenameArea.Visibility = one is null ? Visibility.Collapsed : Visibility.Visible;
+        Ui.Show(RenameError, null);
+        if (one is not null)
+        {
+            RenameBox.Text = one.Name;
+        }
+    }
 
     private void OnDelete(object sender, RoutedEventArgs e)
     {
@@ -200,6 +340,7 @@ public partial class SessionsPage : UserControl, IPage
 
     private void ShowDetail()
     {
+        UpdateRenameArea();
         var records = _picked
             .Select(id => _services.Sessions.Sessions.FirstOrDefault(s => s.Id == id))
             .OfType<SessionRecord>()

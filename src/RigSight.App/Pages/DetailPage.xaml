@@ -12,6 +12,7 @@
     <!-- 値の欄。グラフに入っている行は、値の文字を線の色にする -->
     <Style x:Key="ValueText" TargetType="TextBlock">
       <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="8,0,0,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="FontFamily" Value="{DynamicResource Font.Number}" />
       <Setter Property="FontSize" Value="{DynamicResource Type.Table}" />
@@ -75,34 +76,53 @@
 
       <!-- センサーの表 -->
       <Border x:Name="LeftPane" Style="{DynamicResource Style.Card}" Grid.Row="0" Grid.Column="0">
-        <Grid>
+        <!-- 値の4列は、見出しと全部の行で同じ幅(いちばん長い値に合わせて広がる。書き込み量のような大きい値でも重ならない) -->
+        <Grid Grid.IsSharedSizeScope="True">
           <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
-          <DockPanel Grid.Row="0" Margin="0,0,0,8">
+
+          <!-- 名前で探す(表示名か LHM の名前に含む行だけを出す)と件数 -->
+          <Grid x:Name="FilterRow" Grid.Row="0" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="FilterBox" Padding="28,0,8,0" TextChanged="OnFilterChanged" PreviewKeyDown="OnFilterKeyDown"
+                     AutomationProperties.AutomationId="Detail.Filter" AutomationProperties.Name="名前で探す" />
+            <Path Data="{DynamicResource Icon.Search}" Width="16" Height="16" Stretch="Uniform" Margin="10,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Stroke="{DynamicResource Brush.Sub}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False" />
+            <TextBlock x:Name="FilterHint" Text="名前で探す" Margin="34,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                       FontSize="{DynamicResource Type.Body}" Foreground="{DynamicResource Brush.Sub}" />
+            <TextBlock x:Name="FilterCount" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                       Style="{DynamicResource Style.Text.Caption}" AutomationProperties.AutomationId="Detail.FilterCount" />
+          </Grid>
+
+          <DockPanel Grid.Row="1" Margin="0,0,0,8">
             <Button x:Name="ResetButton" DockPanel.Dock="Right" Content="最小・最大・平均をリセット" Click="OnResetStats" Style="{DynamicResource Style.Button.Small}" Padding="12,0"
                     AutomationProperties.AutomationId="Detail.Reset" />
             <CheckBox x:Name="ShowHiddenBox" VerticalAlignment="Center" Checked="OnShowHiddenChanged" Unchecked="OnShowHiddenChanged"
                       AutomationProperties.AutomationId="Detail.ShowHidden" />
           </DockPanel>
-          <TextBlock x:Name="MessageText" Grid.Row="1" Style="{DynamicResource Style.Text.Error}" Foreground="{DynamicResource Brush.Danger}"
+          <TextBlock x:Name="MessageText" Grid.Row="2" Style="{DynamicResource Style.Text.Error}" Foreground="{DynamicResource Brush.Danger}"
                      FontSize="{DynamicResource Type.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="Collapsed"
                      AutomationProperties.AutomationId="Detail.Message" />
 
           <!-- 表の見出し(行と同じ列の幅。縦の棒の幅だけ右を空ける) -->
-          <Grid x:Name="HeaderRow" Grid.Row="2" Height="28">
+          <Grid x:Name="HeaderRow" Grid.Row="3" Height="28">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="16" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="60" />
-              <ColumnDefinition Width="60" />
-              <ColumnDefinition Width="60" />
-              <ColumnDefinition Width="60" />
-              <ColumnDefinition Width="44" />
-              <ColumnDefinition Width="104" />
+              <ColumnDefinition Width="Auto" MinWidth="52" SharedSizeGroup="Value" />
+              <ColumnDefinition Width="Auto" MinWidth="52" SharedSizeGroup="Value" />
+              <ColumnDefinition Width="Auto" MinWidth="52" SharedSizeGroup="Value" />
+              <ColumnDefinition Width="Auto" MinWidth="52" SharedSizeGroup="Value" />
+              <ColumnDefinition Width="Auto" MinWidth="44" SharedSizeGroup="Unit" />
+              <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="Action" />
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="1" Text="表示名" Style="{StaticResource HeaderText}" HorizontalAlignment="Left" />
             <TextBlock Grid.Column="2" Text="現在" Style="{StaticResource HeaderText}" />
@@ -114,7 +134,7 @@
             <Border Grid.ColumnSpan="8" VerticalAlignment="Bottom" Height="1" Background="{DynamicResource Brush.Stroke}" />
           </Grid>
 
-          <ListBox x:Name="Sensors" Grid.Row="3" Style="{DynamicResource Style.List}" ItemContainerStyle="{DynamicResource Style.ListRow}"
+          <ListBox x:Name="Sensors" Grid.Row="4" Style="{DynamicResource Style.List}" ItemContainerStyle="{DynamicResource Style.ListRow}"
                    BorderThickness="0" Background="{DynamicResource Brush.Transparent}"
                    HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                    VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
@@ -141,12 +161,12 @@
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="16" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="60" />
-                    <ColumnDefinition Width="60" />
-                    <ColumnDefinition Width="60" />
-                    <ColumnDefinition Width="60" />
-                    <ColumnDefinition Width="44" />
-                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="Auto" MinWidth="52" SharedSizeGroup="Value" />
+                    <ColumnDefinition Width="Auto" MinWidth="52" SharedSizeGroup="Value" />
+                    <ColumnDefinition Width="Auto" MinWidth="52" SharedSizeGroup="Value" />
+                    <ColumnDefinition Width="Auto" MinWidth="52" SharedSizeGroup="Value" />
+                    <ColumnDefinition Width="Auto" MinWidth="44" SharedSizeGroup="Unit" />
+                    <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="Action" />
                   </Grid.ColumnDefinitions>
                   <TextBlock Grid.Column="1" Text="{Binding Name}" ToolTip="{Binding ToolTipText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                              FontSize="{DynamicResource Type.Table}" Foreground="{DynamicResource Brush.Text}" />
@@ -174,8 +194,12 @@
             </ListBox.Resources>
           </ListBox>
 
+          <!-- 探した名前に合う行が無い -->
+          <TextBlock x:Name="NoMatchText" Grid.Row="3" Grid.RowSpan="2" Margin="0,8,0,0" Text="名前に合うセンサーはありません" Visibility="Collapsed"
+                     Style="{DynamicResource Style.Text.Caption}" AutomationProperties.AutomationId="Detail.NoMatch" />
+
           <!-- 取得失敗・センサーが0個(表の所に出す) -->
-          <StackPanel x:Name="StatusPanel" Grid.Row="2" Grid.RowSpan="2" Margin="0,8,0,0" Visibility="Collapsed"
+          <StackPanel x:Name="StatusPanel" Grid.Row="3" Grid.RowSpan="2" Margin="0,8,0,0" Visibility="Collapsed"
                       AutomationProperties.AutomationId="Detail.Status">
             <TextBlock x:Name="StatusText" TextWrapping="Wrap" Style="{DynamicResource Style.Text.Body}" />
             <TextBlock x:Name="StatusNote" TextWrapping="Wrap" Margin="0,8,0,0" Style="{DynamicResource Style.Text.Caption}" />
@@ -190,7 +214,11 @@
         <StackPanel x:Name="RightPane" Background="{DynamicResource Brush.Bg}">
           <Border x:Name="ChartCard" Style="{DynamicResource Style.Card}" AutomationProperties.AutomationId="Detail.Chart">
             <StackPanel>
-              <TextBlock Text="グラフ" Style="{DynamicResource Style.Text.Heading}" FontWeight="Bold" />
+              <DockPanel>
+                <Button x:Name="ClearChartButton" DockPanel.Dock="Right" Content="全部外す" Click="OnClearChart" Style="{DynamicResource Style.Button.Small}" Padding="12,0"
+                        AutomationProperties.AutomationId="Detail.ChartClear" AutomationProperties.Name="グラフの線を全部外す" />
+                <TextBlock Text="グラフ" Style="{DynamicResource Style.Text.Heading}" FontWeight="Bold" VerticalAlignment="Center" />
+              </DockPanel>
               <WrapPanel Margin="0,8,0,0">
                 <Border x:Name="HistoryGroup" Style="{DynamicResource Style.ChipGroup}" Margin="0,0,8,8" Visibility="Collapsed"
                         AutomationProperties.AutomationId="Detail.History">

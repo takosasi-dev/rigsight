@@ -186,8 +186,10 @@ public sealed class AutoStartTask(ILogger log) : RigSight.App.Pages.Settings.IAu
                     new XElement(Ns + "MultipleInstancesPolicy", "IgnoreNew"),
                     new XElement(Ns + "DisallowStartIfOnBatteries", "false"),
                     new XElement(Ns + "StopIfGoingOnBatteries", "false"),
+                    new XElement(Ns + "Enabled", "true"),
                     new XElement(Ns + "ExecutionTimeLimit", "PT0S"),
-                    new XElement(Ns + "Enabled", "true")),
+                    // 既定の 7 は通常より低い優先度で、負荷の高い時(値がいちばん要る時)に取得が遅れる。4 は通常の優先度
+                    new XElement(Ns + "Priority", "4")),
                 new XElement(Ns + "Actions", new XAttribute("Context", "Author"),
                     new XElement(Ns + "Exec",
                         new XElement(Ns + "Command", "\"" + exePath + "\""),

@@ -1,5 +1,5 @@
-// 設定のページの「オーバーレイ」の分類の中身(仕様書 6.11・9.17、画面設計書 7.7)。左にプレビュー、右に全項目と行の編集、上にプリセット。
-// プレビューは本物と同じ OverlayView を壁紙の色の上に置き、変更がすぐ映る(本体のスキンは変えない)。
+// 設定のページの「オーバーレイ」の分類の中身(仕様書 6.11・9.17、画面設計書 7.7)。上にプリセット、左にプレビュー、右に全項目と行の編集。
+// 項目だけが流れ(ScrollViewer)、プレビューは見えたまま残る(高さが足りない狭い幅では全体が流れる)。プレビューは本物と同じ OverlayView。
 // 変更は操作のたびに保存する(つまみと文字の入力は少しまとめる)。自分の保存の知らせでは編集の部品を組み直さない。
 using System.Globalization;
 using System.Windows;
@@ -20,13 +20,20 @@ namespace RigSight.App.Pages.Settings;
 public sealed class OverlaySettingsView : UserControl
 {
     public const double PreviewWidth = 440, PreviewHeight = 260, NarrowWidth = 900;
+    /// <summary>狭い幅でこれより低いと、プレビューを止めておく余地が無いので全体を流す。</summary>
+    public const double TallEnough = 640;
 
     private readonly AppServices _services;
-    private readonly Grid _body = new();
-    private readonly WrapPanel _presetBar = new() { Margin = new Thickness(0, 0, 0, 8) };
+    private readonly StackPanel _presetBar = new();
     private readonly TextBlock _presetError = SettingsUi.Error();
     private readonly Border _previewFrame;
     private readonly OverlayView _preview;
+    private readonly StackPanel _previewColumn;
+    private readonly ContentControl _bodyHost = new() { Focusable = false };
+    private readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+    private readonly Grid _wide = new();
+    private readonly StackPanel _stack = new();
+    private (bool Narrow, bool Tall)? _arranged;
     private readonly StackPanel _editorColumn = new();
     private readonly StackPanel _editor = new();
     private readonly TextBlock _error = SettingsUi.Error();
@@ -48,19 +55,31 @@ public sealed class OverlaySettingsView : UserControl
         _previewFrame.SetResourceReference(Border.BackgroundProperty, "Brush.Preview.Wall");
         AutomationProperties.SetAutomationId(_previewFrame, "Settings.Overlay.Preview");
         AutomationProperties.SetName(_previewFrame, "オーバーレイのプレビュー");
-        var previewColumn = new StackPanel { Children = { SettingsUi.Text("プレビュー", "Style.Text.Caption"), _previewFrame } };
-        previewColumn.Children[0].SetValue(MarginProperty, new Thickness(0, 0, 0, 4));
+        _previewColumn = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left,
+            Children = { SettingsUi.Text("プレビュー", "Style.Text.Caption"), _previewFrame } };
+        _previewColumn.Children[0].SetValue(MarginProperty, new Thickness(0, 0, 0, 4));
+        AutomationProperties.SetAutomationId(_scroll, "Settings.Overlay.Scroll");
 
         _editorColumn.Children.Add(_editor);
         _editorColumn.Children.Add(_error);
-        _body.Children.Add(previewColumn);
-        _body.Children.Add(_editorColumn);
-        Arrange(narrow: false);
+        _wide.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _wide.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Arrange(narrow: false, tall: true);
 
-        Content = new StackPanel { Children = { _presetBar, _presetError, _body } };
+        // プリセットの帯はカードにまとめる(上の行: 選択・足す・複製・消す、下の行: 名前)
+        var presetCard = new Border { Child = new StackPanel { Children = { _presetBar, _presetError } }, Margin = new Thickness(0, 0, 0, 16) };
+        presetCard.SetResourceReference(StyleProperty, "Style.Card");
+        AutomationProperties.SetAutomationId(presetCard, "Settings.Overlay.Presets");
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(_bodyHost, 1);
+        root.Children.Add(presetCard);
+        root.Children.Add(_bodyHost);
+        Content = root;
         Rebuild();
 
-        SizeChanged += (_, e) => Arrange(e.NewSize.Width < NarrowWidth);
+        SizeChanged += (_, e) => Arrange(e.NewSize.Width < NarrowWidth, e.NewSize.Height >= TallEnough);
         Loaded += (_, _) =>
         {
             // 外れている間に設定が替わっていることがある(ホットキーでの切り替え・読み直し)
@@ -85,28 +104,61 @@ public sealed class OverlaySettingsView : UserControl
 
     private OverlayPreset Preset => Overlay.Presets[Math.Clamp(Overlay.ActivePreset, 0, Overlay.Presets.Count - 1)];
 
-    /// <summary>幅が狭いときはプレビューを上、項目を下に回す。</summary>
-    private void Arrange(bool narrow)
+    /// <summary>
+    /// 広い幅: 左にプレビュー(止まったまま)、右に項目(流れる)。狭い幅: プレビューを上、項目を下に回す。
+    /// 狭くて高さも足りないときは、プレビューごと全体を流す。
+    /// </summary>
+    private void Arrange(bool narrow, bool tall)
     {
-        _body.ColumnDefinitions.Clear();
-        _body.RowDefinitions.Clear();
-        var preview = (FrameworkElement)_body.Children[0];
-        if (narrow)
+        if (_arranged == (narrow, tall))
         {
-            _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetColumn(_editorColumn, 0);
-            Grid.SetRow(_editorColumn, 1);
-            _editorColumn.Margin = new Thickness(0, 16, 0, 0);
-            preview.HorizontalAlignment = HorizontalAlignment.Left;
+            return;
+        }
+        _arranged = (narrow, tall);
+        _bodyHost.Content = null;
+        _wide.Children.Clear();
+        _stack.Children.Clear();
+        _scroll.Content = null;
+        _wide.RowDefinitions.Clear();
+        _wide.ColumnDefinitions[0].Width = GridLength.Auto;
+        _wide.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
+        Grid.SetColumn(_scroll, 1);
+        Grid.SetRow(_scroll, 0);
+        Grid.SetColumnSpan(_scroll, 1);
+        if (!narrow)
+        {
+            _editorColumn.Margin = new Thickness(24, 0, 12, 16);
+            _scroll.Content = _editorColumn;
+            _wide.Children.Add(_previewColumn);
+            _wide.Children.Add(_scroll);
+            _bodyHost.Content = _wide;
+        }
+        else if (tall)
+        {
+            _editorColumn.Margin = new Thickness(0, 0, 12, 16);
+            _previewColumn.Margin = new Thickness(0, 0, 0, 16);
+            _scroll.Content = _editorColumn;
+            _wide.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            _wide.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(_scroll, 0);
+            Grid.SetRow(_scroll, 1);
+            Grid.SetColumnSpan(_scroll, 2);
+            _wide.Children.Add(_previewColumn);
+            _wide.Children.Add(_scroll);
+            _bodyHost.Content = _wide;
         }
         else
         {
-            _body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(_editorColumn, 1);
-            Grid.SetRow(_editorColumn, 0);
-            _editorColumn.Margin = new Thickness(24, 0, 0, 0);
+            _editorColumn.Margin = new Thickness(0, 0, 12, 16);
+            _previewColumn.Margin = new Thickness(0, 0, 0, 16);
+            _stack.Children.Add(_previewColumn);
+            _stack.Children.Add(_editorColumn);
+            _scroll.Content = _stack;
+            _bodyHost.Content = _scroll;
+        }
+        if (!narrow)
+        {
+            _previewColumn.Margin = new Thickness(0);
         }
     }
 
@@ -232,12 +284,19 @@ public sealed class OverlaySettingsView : UserControl
     {
         _presetBar.Children.Clear();
         SettingsUi.Show(_presetError, null);
+        var top = new WrapPanel();
+        var bottom = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        _presetBar.Children.Add(top);
+        _presetBar.Children.Add(bottom);
+
         var label = SettingsUi.Text("プリセット");
         label.VerticalAlignment = VerticalAlignment.Center;
-        label.Margin = new Thickness(0, 0, 8, 0);
-        _presetBar.Children.Add(label);
+        // 文字を大きくしたときに折れないよう、幅は最小だけ決める(右の 4 は次の欄との間)
+        label.MinWidth = 72;
+        label.Padding = new Thickness(0, 0, 4, 0);
+        top.Children.Add(label);
 
-        _presetCombo = new ComboBox { MinWidth = 160, MinHeight = 28, Margin = new Thickness(0, 0, 8, 0) };
+        _presetCombo = new ComboBox { MinWidth = 200, MinHeight = 28, Margin = new Thickness(0, 0, 8, 0) };
         AutomationProperties.SetName(_presetCombo, "プリセット");
         AutomationProperties.SetAutomationId(_presetCombo, "Settings.Overlay.Preset");
         RefreshPresetNames();
@@ -254,18 +313,40 @@ public sealed class OverlaySettingsView : UserControl
             BuildEditor();
             UpdatePreview();
         };
-        _presetBar.Children.Add(_presetCombo);
+        top.Children.Add(_presetCombo);
 
+        var canAdd = SettingsValidator.CanAddPreset(Overlay.Presets.Count);
         var add = SettingsUi.Button("プリセットを足す", AddPreset);
-        add.IsEnabled = SettingsValidator.CanAddPreset(Overlay.Presets.Count);
+        add.IsEnabled = canAdd;
         AutomationProperties.SetAutomationId(add, "Settings.Overlay.AddPreset");
-        _presetBar.Children.Add(add);
+        top.Children.Add(add);
+
+        var copy = SettingsUi.Button("複製", DuplicatePreset);
+        copy.IsEnabled = canAdd;
+        copy.ToolTip = canAdd ? "今のプリセットを写して、新しいプリセットを作ります" : $"プリセットは {OverlaySettings.MaxPresets} つまでです";
+        ToolTipService.SetShowOnDisabled(copy, true);
+        AutomationProperties.SetAutomationId(copy, "Settings.Overlay.DuplicatePreset");
+        AutomationProperties.SetHelpText(copy, "今のプリセットを写して、新しいプリセットを作ります");
+        top.Children.Add(copy);
+
+        var delete = SettingsUi.Button("このプリセットを消す", DeletePreset);
+        AutomationProperties.SetAutomationId(delete, "Settings.Overlay.DeletePreset");
+        top.Children.Add(delete);
+
+        if (!canAdd)
+        {
+            var full = SettingsUi.Text($"プリセットは {OverlaySettings.MaxPresets} つまでです", "Style.Text.Caption");
+            full.VerticalAlignment = VerticalAlignment.Center;
+            top.Children.Add(full);
+        }
 
         var nameLabel = SettingsUi.Text("名前");
         nameLabel.VerticalAlignment = VerticalAlignment.Center;
-        nameLabel.Margin = new Thickness(16, 0, 8, 0);
-        _presetBar.Children.Add(nameLabel);
-        var name = new TextBox { Text = Preset.Name, MaxLength = SettingsValidator.MaxPresetNameLength, Width = 180, MinHeight = 28, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        // 文字を大きくしたときに折れないよう、幅は最小だけ決める(右の 4 は次の欄との間)
+        nameLabel.MinWidth = 72;
+        nameLabel.Padding = new Thickness(0, 0, 4, 0);
+        bottom.Children.Add(nameLabel);
+        var name = new TextBox { Text = Preset.Name, MaxLength = SettingsValidator.MaxPresetNameLength, Width = 200, MinHeight = 28, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         AutomationProperties.SetName(name, "プリセットの名前");
         AutomationProperties.SetAutomationId(name, "Settings.Overlay.PresetName");
         _nameBox = name;
@@ -285,11 +366,10 @@ public sealed class OverlaySettingsView : UserControl
             RefreshPresetNames();
             Edited(soon: true);
         };
-        _presetBar.Children.Add(name);
-
-        var delete = SettingsUi.Button("このプリセットを消す", DeletePreset);
-        AutomationProperties.SetAutomationId(delete, "Settings.Overlay.DeletePreset");
-        _presetBar.Children.Add(delete);
+        bottom.Children.Add(name);
+        var hint = SettingsUi.Text($"1〜{SettingsValidator.MaxPresetNameLength} 文字。トレイのメニューと切り替えの時に出ます", "Style.Text.Caption");
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        bottom.Children.Add(hint);
     }
 
     private void SetNameBox(string text)
@@ -335,6 +415,19 @@ public sealed class OverlaySettingsView : UserControl
         Rebuild("Settings.Overlay.PresetName");
     }
 
+    /// <summary>今のプリセットを写して足し、それを選ぶ。5 つに達していたら何もしない。</summary>
+    internal void DuplicatePreset()
+    {
+        if (!SettingsValidator.CanAddPreset(Overlay.Presets.Count))
+        {
+            return;
+        }
+        Overlay.Presets.Add(PresetCopy.Duplicate(Preset, [.. Overlay.Presets.Select(p => p.Name)]));
+        Overlay.ActivePreset = Overlay.Presets.Count - 1;
+        Save();
+        Rebuild("Settings.Overlay.PresetName");
+    }
+
     private void DeletePreset()
     {
         if (!SettingsValidator.CanDeletePreset(Overlay.Presets.Count))
@@ -360,7 +453,7 @@ public sealed class OverlaySettingsView : UserControl
         _editor.Children.Clear();
         var p = Preset;
 
-        var look = SettingsUi.Section(_editor, "見た目");
+        var look = Group("見た目");
         var skins = new List<RefChoice> { new(OverlayPreset.SameAsApp, "本体と同じ") };
         skins.AddRange(Enum.GetValues<SkinId>().Select(id => new RefChoice(id.ToString(), SkinPalettes.DisplayName(id))));
         SettingsUi.Field(look, "スキン", SettingsUi.Combo(skins, skins.FirstOrDefault(s => s.Ref == p.Skin) ?? skins[0], c =>
@@ -375,7 +468,7 @@ public sealed class OverlaySettingsView : UserControl
                 Edited();
             }), "Settings.Overlay.Layout");
 
-        var place = SettingsUi.Section(_editor, "位置");
+        var place = Group("位置");
         SettingsUi.Field(place, "基準の位置", SettingsUi.Chips<OverlayPosition>(
             [
                 (OverlayPosition.TopLeft, "左上"), (OverlayPosition.TopCenter, "上中央"), (OverlayPosition.TopRight, "右上"),
@@ -394,7 +487,7 @@ public sealed class OverlaySettingsView : UserControl
             Edited();
         }, 260), "Settings.Overlay.Monitor");
 
-        var font = SettingsUi.Section(_editor, "文字");
+        var font = Group("文字");
         SettingsUi.Field(font, "大きさ", SettingsUi.Slider("大きさ", 12, 40, p.Font.Size, "px", v => { p.Font.Size = v; Edited(soon: true); }), "Settings.Overlay.FontSize");
         SettingsUi.Field(font, "書体", SettingsUi.Chips<OverlayFontFamily>(
             [(OverlayFontFamily.Skin, "スキンの書体"), (OverlayFontFamily.Mono, "等幅"), (OverlayFontFamily.Bold, "太字")], p.Font.Family, v =>
@@ -415,14 +508,14 @@ public sealed class OverlaySettingsView : UserControl
                 Edited();
             }), "Settings.Overlay.OutlineColor");
 
-        var bg = SettingsUi.Section(_editor, "背景");
+        var bg = Group("背景");
         SettingsUi.Field(bg, "色", SettingsUi.Color(this, p.Background.Color, "Color.Bg", c => { p.Background.Color = c; Edited(soon: true); }), "Settings.Overlay.BackgroundColor");
         SettingsUi.Field(bg, "不透明度", SettingsUi.Slider("不透明度", 0, 80, Percent(p.Background.Opacity), "%", v => { p.Background.Opacity = v / 100.0; Edited(soon: true); }), "Settings.Overlay.BackgroundOpacity");
         SettingsUi.Field(bg, "角丸", SettingsUi.Slider("角丸", 0, 12, p.Background.Radius, "px", v => { p.Background.Radius = v; Edited(soon: true); }), "Settings.Overlay.Radius");
         SettingsUi.Field(bg, "内側の余白", SettingsUi.Slider("内側の余白", 0, 24, p.Background.Padding, "px", v => { p.Background.Padding = v; Edited(soon: true); }), "Settings.Overlay.Padding");
         SettingsUi.Field(bg, "全体の不透明度", SettingsUi.Slider("全体の不透明度", 20, 100, Percent(p.Opacity), "%", v => { p.Opacity = v / 100.0; Edited(soon: true); }), "Settings.Overlay.Opacity");
 
-        var colors = SettingsUi.Section(_editor, "色");
+        var colors = Group("色");
         // 設定の欄の名前が検査の「色の名前」と重なるので、変数に受けてから触る
         var tint = p.Colors;
         SettingsUi.Field(colors, "ラベルの色", SettingsUi.Color(this, tint.Label, "Color.Sub", c => { tint.Label = c; Edited(soon: true); }), "Settings.Overlay.LabelColor");
@@ -432,7 +525,7 @@ public sealed class OverlaySettingsView : UserControl
         alertColors.Margin = new Thickness(0, 4, 0, 4);
         colors.Children.Add(alertColors);
 
-        var update = SettingsUi.Section(_editor, "更新");
+        var update = Group("更新");
         SettingsUi.Field(update, "値をならす", SettingsUi.Chips<OverlaySmoothing>(
             [(OverlaySmoothing.None, "なし"), (OverlaySmoothing.Avg2s, "直近 2 秒"), (OverlaySmoothing.Avg5s, "直近 5 秒")], p.Smoothing, v =>
             {
@@ -446,7 +539,7 @@ public sealed class OverlaySettingsView : UserControl
                 Edited();
             }), "Settings.Overlay.Refresh");
 
-        var rows = SettingsUi.Section(_editor, "行");
+        var rows = Group("行");
         rows.Children.Add(SettingsUi.Text($"{OverlayPreset.MaxRows} 行まで。1行に値を {OverlayPreset.MaxValuesPerRow} 個まで。行が 0 行のプリセットは出せません。", "Style.Text.Caption"));
         for (var i = 0; i < p.Rows.Count; i++)
         {
@@ -464,6 +557,18 @@ public sealed class OverlaySettingsView : UserControl
             AutomationProperties.SetAutomationId(addRow, "Settings.Overlay.AddRow");
             rows.Children.Add(addRow);
         }
+    }
+
+    /// <summary>まとまりの見出し。2つ目からは上に区切り線を引いて、長い並びの切れ目を見せる。</summary>
+    private StackPanel Group(string title)
+    {
+        if (_editor.Children.Count > 0)
+        {
+            var line = new Border { Margin = new Thickness(0, 20, 0, 0) };
+            line.SetResourceReference(StyleProperty, "Style.Separator");
+            _editor.Children.Add(line);
+        }
+        return SettingsUi.Section(_editor, title);
     }
 
     private static int Percent(double v) => (int)Math.Round(v * 100);

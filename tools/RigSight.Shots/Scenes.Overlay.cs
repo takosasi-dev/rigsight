@@ -50,6 +50,25 @@ public static partial class Scenes
         list.Add(new("mini-empty", 320, 160, "小窓(センサーが未選択)", () => Mini(s => s.Mini.Sensors = [])));
         list.Add(new("settings-overlay", 1000, 2300, "設定のオーバーレイの分類", () => SettingsView(h => new OverlaySettingsView(h.Services))));
         list.Add(new("settings-overlay-narrow", 640, 2700, "設定のオーバーレイの分類(狭い幅。プレビューが上)", () => SettingsView(h => new OverlaySettingsView(h.Services))) { AllSkins = false });
+        list.Add(new("settings-overlay-duplicated", 1000, 900, "設定のオーバーレイ: 「作業中」を複製した後(上の方だけ)", () => SettingsView(h =>
+        {
+            var view = new OverlaySettingsView(h.Services);
+            h.Services.Settings.Overlay.ActivePreset = 1;
+            view.DuplicatePreset();
+            return view;
+        })));
+        list.Add(new("settings-overlay-full", 1000, 520, "設定のオーバーレイ: プリセットが 5 つ(足す・複製は押せない)", () => SettingsView(h =>
+        {
+            var view = new OverlaySettingsView(h.Services);
+            view.DuplicatePreset();
+            view.DuplicatePreset();
+            view.DuplicatePreset();
+            return view;
+        })) { AllSkins = false });
+        list.Add(new("settings-overlay-page", 1280, 860, "設定のページでオーバーレイの分類を開いた(窓の高さに収まり、項目だけが流れる)", () =>
+            HPage(RigSight.App.Shell.PageId.Settings, RigSight.App.Shell.SettingsSection.Overlay)));
+        list.Add(new("settings-overlay-page-narrow", 1024, 700, "設定のページのオーバーレイの分類(最小の幅)", () =>
+            HPage(RigSight.App.Shell.PageId.Settings, RigSight.App.Shell.SettingsSection.Overlay)) { AllSkins = false });
         list.Add(new("settings-mini", 1000, 760, "設定の小窓の分類", () => SettingsView(h => new MiniSettingsView(h.Services))));
     }
 

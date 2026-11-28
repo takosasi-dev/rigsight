@@ -1,5 +1,5 @@
 // 設定の「取得とログ」: 取得間隔(FR-4)、バッテリーのときの取得間隔(FR-68。バッテリーのある PC だけ)、
-// ログの有無・間隔・対象(選んだセンサーのときは絞り込める一覧)・フォルダ(フォルダを選ぶダイアログと既定に戻す)・保存期間(FR-19〜23)。
+// FPS の計測(取得元がある時だけ)。ログの有無・間隔・対象(選んだセンサーのときは絞り込める一覧)・フォルダ(フォルダを選ぶダイアログと既定に戻す)・保存期間(FR-19〜23)。
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -91,6 +91,13 @@ internal sealed class LogSettingsView : ScrollViewer
                 _c.Settings.Log.RetentionDays = days;
                 return _c.Commit();
             })));
+        if (c.Services.Fps is { } fps)
+        {
+            var heading = Ui.Heading("FPS");
+            heading.Margin = new Thickness(0, 8, 0, 12);
+            panel.Children.Add(heading);
+            panel.Children.Add(new FpsSettingsView(c, fps));
+        }
         Content = panel;
     }
 

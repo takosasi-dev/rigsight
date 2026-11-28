@@ -16,7 +16,7 @@
           <ColumnDefinition Width="140" />
           <ColumnDefinition Width="72" />
           <ColumnDefinition Width="112" />
-          <ColumnDefinition Width="88" />
+          <ColumnDefinition Width="Auto" MinWidth="88" SharedSizeGroup="LastFired" />
           <ColumnDefinition Width="32" />
         </Grid.ColumnDefinitions>
         <CheckBox Grid.Column="0" Style="{DynamicResource Style.Switch}" IsChecked="{Binding Enabled, Mode=OneWay}" Click="OnToggle"
@@ -52,9 +52,33 @@
         </DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>
+
+    <!-- 発報の履歴の1行。押すとそのセンサーの区分の詳細ページへ移る -->
+    <DataTemplate x:Key="HistoryRowTemplate" DataType="{x:Type local:AlertHistoryRow}">
+      <Grid MinHeight="28" Background="{DynamicResource Brush.Transparent}" MouseLeftButtonUp="OnHistoryRowClick"
+            AutomationProperties.Name="{Binding AccessibleText}" ToolTip="{Binding Hint}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" MinWidth="148" SharedSizeGroup="HistoryAt" />
+          <ColumnDefinition Width="*" MinWidth="104" />
+          <ColumnDefinition Width="96" />
+          <ColumnDefinition Width="128" />
+          <ColumnDefinition Width="120" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Text="{Binding At}" VerticalAlignment="Center" Margin="0,0,8,0" Typography.NumeralAlignment="Tabular" FontSize="{DynamicResource Type.Table}" />
+        <TextBlock Grid.Column="1" Text="{Binding SensorName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
+                   FontSize="{DynamicResource Type.Table}" />
+        <TextBlock Grid.Column="2" Text="{Binding ValueText}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold"
+                   Foreground="{DynamicResource Brush.Danger}" FontSize="{DynamicResource Type.Table}" />
+        <TextBlock Grid.Column="3" Text="{Binding Condition}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" Margin="0,0,8,0"
+                   FontSize="{DynamicResource Type.Table}" />
+        <TextBlock Grid.Column="4" Text="{Binding NotifiedText}" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Sub}"
+                   TextTrimming="CharacterEllipsis" FontSize="{DynamicResource Type.Table}" />
+      </Grid>
+    </DataTemplate>
   </UserControl.Resources>
 
-  <Grid>
+  <!-- 日時と最後の発報の列は、見出しと行で幅を分け合う(文字を大きくしても隣の列に重ならない) -->
+  <Grid Grid.IsSharedSizeScope="True">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
@@ -78,7 +102,13 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
 
-      <Grid x:Name="ListArea" Grid.Column="0">
+      <!-- 左の列: 上にルールの一覧(か空の案内)、下に発報の履歴 -->
+      <Grid x:Name="LeftColumn" Grid.Column="0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" MinHeight="160" />
+        </Grid.RowDefinitions>
+      <Grid x:Name="ListArea" Grid.Row="0">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
@@ -93,7 +123,7 @@
               <ColumnDefinition Width="140" />
               <ColumnDefinition Width="72" />
               <ColumnDefinition Width="112" />
-              <ColumnDefinition Width="88" />
+              <ColumnDefinition Width="Auto" MinWidth="88" SharedSizeGroup="LastFired" />
               <ColumnDefinition Width="32" />
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" Text="有効" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
@@ -104,7 +134,7 @@
             <TextBlock Grid.Column="5" Text="最後の発報" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
           </Grid>
         </ListBoxItem>
-        <ListBox x:Name="AlertsList" Grid.Row="1" Style="{DynamicResource Style.List}" ItemContainerStyle="{DynamicResource Style.ListRow}"
+        <ListBox x:Name="AlertsList" Grid.Row="1" MaxHeight="292" Style="{DynamicResource Style.List}" ItemContainerStyle="{DynamicResource Style.ListRow}"
                  ItemTemplate="{StaticResource AlertRowTemplate}" HorizontalContentAlignment="Stretch"
                  Background="{DynamicResource Brush.Surface}" Foreground="{DynamicResource Brush.Text}" BorderBrush="{DynamicResource Brush.Stroke}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
@@ -112,12 +142,55 @@
                  AutomationProperties.AutomationId="Alerts.List" AutomationProperties.Name="ルールの一覧" />
       </Grid>
 
-      <StackPanel x:Name="EmptyState" Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+      <StackPanel x:Name="EmptyState" Grid.Row="0" HorizontalAlignment="Center" Margin="0,32,0,32" Visibility="Collapsed"
                   AutomationProperties.AutomationId="Alerts.Empty">
         <TextBlock Text="ルールはまだありません" Style="{DynamicResource Style.Text.Body}" Foreground="{DynamicResource Brush.Sub}" HorizontalAlignment="Center" />
         <Button Content="ルールを足す" Click="OnAdd" Margin="0,12,0,0" HorizontalAlignment="Center" MinWidth="112"
                 Style="{DynamicResource Style.Button.Primary}" AutomationProperties.AutomationId="Alerts.EmptyAdd" />
       </StackPanel>
+
+      <!-- 発報の履歴(新しい順。500 件まであるので仮想化した一覧) -->
+      <Grid x:Name="HistoryArea" Grid.Row="1" Margin="0,24,0,0" AutomationProperties.AutomationId="Alerts.History">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,8">
+          <TextBlock DockPanel.Dock="Left" Text="発報の履歴" Style="{DynamicResource Style.Text.Heading}" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock x:Name="HistoryCount" DockPanel.Dock="Left" Style="{DynamicResource Style.Text.Caption}" VerticalAlignment="Center" Margin="12,0,0,0"
+                     Typography.NumeralAlignment="Tabular" />
+          <Button x:Name="HistoryClear" DockPanel.Dock="Right" Content="履歴を消す" Style="{DynamicResource Style.Button.Small}" Click="OnClearHistory"
+                  Padding="12,0" AutomationProperties.AutomationId="Alerts.History.Clear" />
+        </DockPanel>
+        <ListBoxItem x:Name="HistoryHeader" Grid.Row="1" Style="{DynamicResource Style.ListRow}" IsHitTestVisible="False" Focusable="False"
+                     HorizontalContentAlignment="Stretch" Margin="1,0" Background="{DynamicResource Brush.Transparent}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" MinWidth="148" SharedSizeGroup="HistoryAt" />
+              <ColumnDefinition Width="*" MinWidth="104" />
+              <ColumnDefinition Width="96" />
+              <ColumnDefinition Width="128" />
+              <ColumnDefinition Width="120" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="日時" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+            <TextBlock Grid.Column="1" Text="センサー" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+            <TextBlock Grid.Column="2" Text="値" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+            <TextBlock Grid.Column="3" Text="条件" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+            <TextBlock Grid.Column="4" Text="通知" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+          </Grid>
+        </ListBoxItem>
+        <ListBox x:Name="HistoryList" Grid.Row="2" VerticalAlignment="Top" Style="{DynamicResource Style.List}" ItemContainerStyle="{DynamicResource Style.ListRow}"
+                 ItemTemplate="{StaticResource HistoryRowTemplate}" HorizontalContentAlignment="Stretch"
+                 Background="{DynamicResource Brush.Surface}" Foreground="{DynamicResource Brush.Text}" BorderBrush="{DynamicResource Brush.Stroke}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                 SelectionMode="Single" PreviewKeyDown="OnHistoryKeyDown"
+                 AutomationProperties.AutomationId="Alerts.History.List" AutomationProperties.Name="発報の履歴" />
+        <TextBlock x:Name="HistoryEmpty" Grid.Row="1" Grid.RowSpan="2" Text="発報の記録はまだありません" Style="{DynamicResource Style.Text.Body}"
+                   Foreground="{DynamicResource Brush.Sub}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,24,0,0" Visibility="Collapsed"
+                   AutomationProperties.AutomationId="Alerts.History.Empty" />
+      </Grid>
+      </Grid>
 
       <!-- 右のパネル(幅 340)。狭いときは一覧の代わりに出す -->
       <Border x:Name="AlertsEditor" Grid.Column="1" Width="340" Margin="16,0,0,0" Visibility="Collapsed"

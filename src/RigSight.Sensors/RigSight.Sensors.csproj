@@ -8,5 +8,6 @@
     <ProjectReference Include="..\RigSight.Core\RigSight.Core.csproj" />
     <PackageReference Include="LibreHardwareMonitorLib" />
     <PackageReference Include="System.Management" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" ExcludeAssets="build;buildTransitive" />
   </ItemGroup>
 </Project>

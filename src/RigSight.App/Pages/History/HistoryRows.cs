@@ -30,6 +30,8 @@ public sealed class MarkerRow(Guid id, DateTime atUtc, string label) : Observabl
     private string _label = label;
 
     public Guid Id { get; } = id;
+    public DateTime AtUtc { get; } = atUtc;
+    public string ZoomName => $"目印「{SavedLabel}」の前後 10 分を見る";
     public string SavedLabel { get; set; } = label;
     public string TimeText { get; } = atUtc.ToLocalTime().ToString("MM/dd HH:mm", CultureInfo.InvariantCulture);
     public string Label { get => _label; set => Set(ref _label, value); }

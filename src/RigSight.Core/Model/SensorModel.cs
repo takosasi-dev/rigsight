@@ -14,7 +14,11 @@ public enum DeviceKind { Cpu, Gpu, Motherboard, Memory, Storage }
 public enum SensorKind
 {
     Temperature, Load, Clock, Voltage, Current, Power, Fan, Control, Level,
-    Data, SmallData, Throughput, Frequency, Factor, TimeSpan, Other
+    Data, SmallData, Throughput, Frequency, Factor, TimeSpan, Other,
+    /// <summary>FPS(合成の値だけ。末尾に足した)。</summary>
+    FrameRate,
+    /// <summary>フレーム時間 ms(合成の値だけ)。</summary>
+    FrameTime,
 }
 
 public sealed record SensorInfo(

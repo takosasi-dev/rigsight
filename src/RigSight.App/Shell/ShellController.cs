@@ -84,7 +84,13 @@ public sealed class ShellController
         {
             Window.WindowState = WindowState.Normal;
         }
-        Window.Activate();
+        if (!Window.Activate() || !Window.IsActive)
+        {
+            // 別のプロセス(2回目の起動・通知)から呼ばれると、Windows が前面に出すのを止めることがある。
+            // 一度だけ最前面にして戻すと、ほかの窓の上には出る
+            Window.Topmost = true;
+            Window.Topmost = false;
+        }
     }
 
     /// <summary>今の位置と大きさを設定に覚える(終了の前・隠す前に呼ぶ)。</summary>

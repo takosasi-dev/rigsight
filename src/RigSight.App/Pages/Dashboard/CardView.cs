@@ -36,6 +36,7 @@ internal sealed class CardHost
 internal sealed class CardView
 {
     private const double ChartMinWidth = 300, ChartHeight = 170, Gap = 16;
+    private const string LoadingText = "センサーを読み込んでいます";
     private static readonly int[] RangeChoices = [60, 300, 600];
 
     private readonly CardHost _host;
@@ -173,7 +174,7 @@ internal sealed class CardView
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var left = new DockPanel { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
-        var heading = Ui.Heading(title);
+        var heading = Ui.SpacedHeading(title);
         DockPanel.SetDock(heading, Dock.Left);
         left.Children.Add(heading);
         if (ModelOf(card) is { Length: > 0 } model)
@@ -305,12 +306,13 @@ internal sealed class CardView
         {
             smalls.Children.Add(SmallCell(Ref(r, loading), shortTitle).At(bottom: 4));
         }
+        AddFpsRow(card, smalls);
         values.Children.Add(smalls);
 
-        var chart = Chart(card, lines);
+        var chart = Chart(card, lines, loading);
         var grid = new Grid();
-        var valueColumn = new ColumnDefinition();
-        valueColumn.SetResourceReference(ColumnDefinition.WidthProperty, "Skin.ValueColumn");
+        // スキンが変わるとページがカードを作り直すので、幅は作る時に決めてよい
+        var valueColumn = new ColumnDefinition { Width = new GridLength(Ui.ValueColumnWidth()) };
         grid.ColumnDefinitions.Add(valueColumn);
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -321,7 +323,7 @@ internal sealed class CardView
         // カードが狭いときは、値の列をグラフの上に回す(グラフの最小幅 300 を守る)
         void Place(double width)
         {
-            var column = valueColumn.Width.IsAbsolute ? valueColumn.Width.Value : 190;
+            var column = valueColumn.Width.Value;
             var stacked = width > 0 && width < column + Gap + ChartMinWidth;
             Grid.SetColumnSpan(values, stacked ? 2 : 1);
             Grid.SetRow(chart, stacked ? 1 : 0);
@@ -346,6 +348,7 @@ internal sealed class CardView
         body.Children.Add(Bigs(card, shortTitle, loading, firstLarge: false));
         if (card.Small.Count == 0)
         {
+            AddFpsRow(card, body);
             return body;
         }
         var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
@@ -366,6 +369,8 @@ internal sealed class CardView
                 grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             }
             var cell = SmallCell(r, shortTitle).At(bottom: 8);
+            // 棒の付いた欄(メモリの使用率)と同じ行の欄は、上にそろえる(中央だと1行ぶん下がって見える)
+            cell.VerticalAlignment = VerticalAlignment.Top;
             Grid.SetRow(cell, row);
             Grid.SetColumn(cell, col * 2);
             Grid.SetColumnSpan(cell, r.IsList ? 3 : 1);
@@ -377,27 +382,51 @@ internal sealed class CardView
             }
         }
         body.Children.Add(grid);
+        AddFpsRow(card, body);
         return body;
     }
 
-    private WrapPanel Bigs(DashboardCard card, string? shortTitle, bool loading, bool firstLarge)
+    /// <summary>GPU のカードには、FPS を測れる時だけ「FPS」の行を足す(値がある時だけ見える)。</summary>
+    private void AddFpsRow(DashboardCard card, Panel target)
+    {
+        if (card.Kind == CardKind.Gpu && _s.Fps is not null)
+        {
+            target.Children.Add(FpsRow.Build(_s, _updates));
+        }
+    }
+
+    private StackPanel Bigs(DashboardCard card, string? shortTitle, bool loading, bool firstLarge)
     {
         // 部品の右を空け、その分だけ列の右へはみ出させる。計器は 8 px(2つが値の列の幅にちょうど並ぶ)、数字は 16 px
         var numbers = SkinManager.Current.Display == ValueDisplayKind.BigNumber;
         var gap = numbers ? Gap : 8;
-        // 大きい数字は必ず縦に積む(値が「—」で幅が縮んでも横に並ばないように)。計器は横に並べる
-        var panel = new WrapPanel
-        {
-            Margin = new Thickness(0, 0, -gap, 0),
-            Orientation = numbers ? Orientation.Vertical : Orientation.Horizontal,
-        };
+        var outer = new StackPanel();
+        WrapPanel? panel = null;
         var first = true;
         foreach (var r in card.Big.Select(r => Ref(r, loading)))
         {
-            panel.Children.Add(BigValue(card, r, shortTitle, firstLarge && first).At(right: gap, bottom: 8));
+            var element = BigValue(card, r, shortTitle, firstLarge && first);
             first = false;
+            if (r.IsList)
+            {
+                // 一覧(ドライブの表・ファン)はカードの幅いっぱいに広げる(WrapPanel の中だと中身の幅に縮む)
+                outer.Children.Add(element.At(bottom: 8));
+                panel = null;
+                continue;
+            }
+            if (panel is null)
+            {
+                // 大きい数字は必ず縦に積む(値が「—」で幅が縮んでも横に並ばないように)。計器は横に並べる
+                panel = new WrapPanel
+                {
+                    Margin = new Thickness(0, 0, -gap, 0),
+                    Orientation = numbers ? Orientation.Vertical : Orientation.Horizontal,
+                };
+                outer.Children.Add(panel);
+            }
+            panel.Children.Add(element.At(right: gap, bottom: 8));
         }
-        return panel;
+        return outer;
     }
 
     // ---- 値1つ ----
@@ -422,11 +451,12 @@ internal sealed class CardView
         }
         var kind = r.Kind ?? SensorKind.Other;
         var tape = SkinManager.Current.Display == ValueDisplayKind.Tape;
+        var brushKey = _seriesBrush.GetValueOrDefault(r.Ref) ?? BrushFor(r.Kind);
         var display = new ValueDisplay
         {
             Label = label,
             Large = large,
-            BrushKey = _seriesBrush.GetValueOrDefault(r.Ref) ?? BrushFor(r.Kind),
+            BrushKey = brushKey,
             Gauge = Gauges.For(_s, r.Key, kind, card.GaugeRanges?.GetValueOrDefault(r.Ref)),
             DialCaption = DashboardLogic.DialCaption(kind, r.Device, tape),
             HorizontalAlignment = HorizontalAlignment.Left,
@@ -435,8 +465,11 @@ internal sealed class CardView
         _updates.Add(b =>
         {
             var (text, unit, value) = Read(r, b);
+            // 値が無いときは「—」だけを補助の色で出す(温度・使用率の色の太い横線が、凡例の線に見えないように。単位も付けない)
+            var none = text == ValueFormat.NoValue;
             display.ValueText = text;
-            display.Unit = unit;
+            display.Unit = none ? "" : unit;
+            display.BrushKey = none ? "Brush.Sub" : brushKey;
             display.Value = value;
         });
         AttachChooser(display, r);
@@ -550,28 +583,10 @@ internal sealed class CardView
         {
             return;
         }
-        var catalog = _s.Catalog;
-        var candidates = DashboardLogic.Candidates(catalog, role.Device, role.Kind);
-        if (candidates.Count == 0)
+        if (RepresentativeMenu.Build(_s, role) is { } menu)
         {
-            return;
+            target.ContextMenu = menu;
         }
-        var units = catalog.Units(role.Device);
-        var current = catalog.Representative(role.Id);
-        var menu = new ContextMenu();
-        foreach (var sensor in candidates)
-        {
-            var name = catalog.DisplayName(sensor.Key);
-            if (units.Count > 1)
-            {
-                name += $"({sensor.HardwareName})";
-            }
-            var item = new MenuItem { Header = name, IsCheckable = true, IsChecked = current == sensor.Key };
-            var key = sensor.Key;
-            item.Click += (_, _) => _s.SetRepresentative(role.Id, key);
-            menu.Items.Add(item);
-        }
-        target.ContextMenu = menu;
     }
 
     // ---- 一覧の値(ドライブ・ファン) ----
@@ -641,9 +656,12 @@ internal sealed class CardView
             grid.Children.Add(h);
         }
         var cells = new List<(string Id, TextBlock Temp, TextBlock Used, TextBlock Health)>();
+        var names = new List<(TextBlock Name, TextBlock[] Cells, int Row)>();
         foreach (var u in units)
         {
+            // 1 台に 2 行を取る。2 行目は、名前が入りきらない時に値を回す行(ふだんは空で高さ 0)
             var row = grid.RowDefinitions.Count;
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var name = Ui.Text(u.Name, "Style.Text.Table").At(bottom: 4);
             name.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -659,7 +677,27 @@ internal sealed class CardView
                 grid.Children.Add(t);
                 return t;
             }
-            cells.Add((u.HardwareIdentifier, Cell(1), Cell(2), Cell(3)));
+            var (temp, used, health) = (Cell(1), Cell(2), Cell(3));
+            cells.Add((u.HardwareIdentifier, temp, used, health));
+            names.Add((name, [temp, used, health], row));
+        }
+        // カードの幅が変わった時と、値の文字の幅が変わった時(「—」から実値へ。値の列は中身の幅なので名前の列の幅が変わる)に見直す
+        grid.SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged)
+            {
+                PlaceDriveNames(grid, names);
+            }
+        };
+        foreach (var cell in names.SelectMany(n => n.Cells))
+        {
+            cell.SizeChanged += (_, e) =>
+            {
+                if (e.WidthChanged)
+                {
+                    PlaceDriveNames(grid, names);
+                }
+            };
         }
         if (units.Count == 0)
         {
@@ -682,6 +720,31 @@ internal sealed class CardView
         });
         return grid;
     }
+
+    /// <summary>
+    /// ドライブの表: 名前が 1 つでも名前の列に入りきらないときは、どの台も名前を 1 行使い、値をその下の行に回す(「Exam…」と切らない)。
+    /// 名前の列の幅は値の列だけで決まる(名前は * の列か、全部の列にまたがる)ので、切り替えても揺れない。返り値は回したかどうか。
+    /// </summary>
+    internal static bool PlaceDriveNames(Grid grid, IReadOnlyList<(TextBlock Name, TextBlock[] Cells, int Row)> names)
+    {
+        var room = grid.ColumnDefinitions[0].ActualWidth;
+        var stacked = names.Any(n => TextWidth(n.Name) > room + 0.5);
+        foreach (var (name, cells, first) in names)
+        {
+            Grid.SetColumnSpan(name, stacked ? grid.ColumnDefinitions.Count : 1);
+            foreach (var cell in cells)
+            {
+                Grid.SetRow(cell, stacked ? first + 1 : first);
+            }
+        }
+        return stacked;
+    }
+
+    /// <summary>名前を切らずに出したときの幅(配置を乱さないよう、要素を測り直さずに文字だけを組む)。</summary>
+    internal static double TextWidth(TextBlock t) =>
+        new FormattedText(t.Text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new Typeface(t.FontFamily, t.FontStyle, t.FontWeight, t.FontStretch), t.FontSize, t.Foreground,
+            VisualTreeHelper.GetDpi(t).PixelsPerDip).WidthIncludingTrailingWhitespace;
 
     // ---- グラフ ----
 
@@ -726,14 +789,14 @@ internal sealed class CardView
         return lines;
     }
 
-    private FrameworkElement Chart(DashboardCard card, List<Line> lines)
+    private FrameworkElement Chart(DashboardCard card, List<Line> lines, bool loading)
     {
-
         var chart = new LineChart
         {
             MinHeight = ChartHeight,
             MinWidth = ChartMinWidth,
-            EmptyText = "グラフに出せるセンサーがありません",
+            // 読み込み前は「センサーが無い」と言わない(詳細ページの読み込み中と同じ文)
+            EmptyText = loading ? LoadingText : "グラフに出せるセンサーがありません",
         };
         System.Windows.Automation.AutomationProperties.SetAutomationId(chart, "Dash.Card" + IdPart(card.Id) + ".Chart");
         _updates.Add(b =>
@@ -861,11 +924,12 @@ internal sealed class CardView
     {
         var priced = _s.Settings.Energy.PricePerKwh is not null;
         var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // 値の列は中身の幅(Auto)。等分(*)だと文字を大きくした時に右寄せの値が左の列にはみ出して重なる
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var columns = priced ? 4 : 3;
         for (var i = 0; i < columns; i++)
         {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         }
         for (var i = 0; i < 4; i++)
         {

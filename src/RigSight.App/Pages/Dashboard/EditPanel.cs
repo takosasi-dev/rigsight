@@ -19,12 +19,16 @@ internal sealed class EditPanel
 {
     private enum Group { Big, Small, Series }
 
-    private sealed record Choice(string Ref, string Label, SensorKind? Kind, bool IsList);
+    /// <param name="LhmName">センサーの LHM の名前(役割は null)。「名前で探す」に使う。</param>
+    private sealed record Choice(string Ref, string Label, SensorKind? Kind, bool IsList, string? LhmName = null);
 
     private readonly AppServices _s;
     private readonly DashboardCard _card;
     private readonly Action _changed;
     private readonly List<(CheckBox Box, Choice Choice, Group Group)> _boxes = [];
+    private readonly List<(TextBlock Heading, List<CheckBox> Boxes)> _headings = [];
+    private string _query = "";
+    private TextBox? _filterBox;
     private readonly List<FrameworkElement> _graphOnly = [];
     private readonly RadioButton _graph;
     private readonly RadioButton _number;
@@ -44,6 +48,7 @@ internal sealed class EditPanel
         {
             root.Children.Add(SectionTitle("名前"));
             var name = new TextBox { Text = card.Title ?? "", MaxLength = SettingsValidator.MaxCardTitleLength }.Id("Edit.Panel.Name");
+            System.Windows.Automation.AutomationProperties.SetName(name, "名前");
             name.TextChanged += (_, _) =>
             {
                 var old = _card.Title;
@@ -72,6 +77,10 @@ internal sealed class EditPanel
         form.Children.Add(_number);
         root.Children.Add(form);
 
+        // センサーが多いと一覧が長くなるので、名前で絞れるようにする(選んである値は絞っても出したまま)
+        root.Children.Add(SectionTitle("値を名前で探す"));
+        root.Children.Add(FilterBox());
+
         root.Children.Add(Section("大きく出す値(2つまで)", "Edit.Panel.Big", choices, Group.Big));
         // 範囲は大きく出す値の計器の物なので、そのすぐ下に置く(センサーの一覧が長くても見つかるように)
         _gauge.Id("Edit.Panel.Gauge");
@@ -93,6 +102,15 @@ internal sealed class EditPanel
     }
 
     public string CardId => _card.Id;
+
+    /// <summary>「値を名前で探す」に文字を入れる(撮影用)。</summary>
+    internal void SetFilter(string text)
+    {
+        if (_filterBox is not null)
+        {
+            _filterBox.Text = text;
+        }
+    }
 
     public FrameworkElement Element { get; }
 
@@ -122,6 +140,59 @@ internal sealed class EditPanel
             e.Visibility = graph ? Visibility.Visible : Visibility.Collapsed;
         }
         RebuildGauge();
+        ApplyFilter();
+    }
+
+    /// <summary>「値を名前で探す」の入力欄(左に虫めがね、空のときは薄い字で「名前で探す」)。</summary>
+    private Grid FilterBox()
+    {
+        var box = new TextBox { Padding = new Thickness(28, 0, 8, 0) }.Id("Edit.Panel.Filter");
+        _filterBox = box;
+        System.Windows.Automation.AutomationProperties.SetName(box, "値を名前で探す");
+        var icon = new System.Windows.Shapes.Path
+        {
+            Width = 16, Height = 16, Stretch = System.Windows.Media.Stretch.Uniform, StrokeThickness = 1.6, IsHitTestVisible = false,
+            Margin = new Thickness(10, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+        };
+        icon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, "Icon.Search");
+        icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "Brush.Sub");
+        // 薄い字の大きさは入力した文字と同じ(Type.Body)にする
+        var hint = Ui.Text("名前で探す", "Style.Text.Caption").At(left: 34);
+        hint.SetResourceReference(TextBlock.FontSizeProperty, "Type.Body");
+        hint.IsHitTestVisible = false;
+        box.TextChanged += (_, _) =>
+        {
+            hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            _query = box.Text;
+            ApplyFilter();
+        };
+        box.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Escape && box.Text.Length > 0)
+            {
+                e.Handled = true;
+                box.Text = "";
+            }
+        };
+        var grid = new Grid();
+        grid.Children.Add(box);
+        grid.Children.Add(icon);
+        grid.Children.Add(hint);
+        return grid;
+    }
+
+    /// <summary>名前に合う値と、選んである値だけを出す。見出しは、その下に出す値があるときだけ。</summary>
+    private void ApplyFilter()
+    {
+        foreach (var (box, choice, _) in _boxes)
+        {
+            var visible = box.IsChecked == true || Detail.SensorFilter.Matches(_query, choice.Label, choice.LhmName);
+            box.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        }
+        foreach (var (heading, boxes) in _headings)
+        {
+            heading.Visibility = boxes.Any(b => b.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     private List<string> ListOf(Group group) => group switch
@@ -178,7 +249,7 @@ internal sealed class EditPanel
                 {
                     label += " " + sensor.HardwareName;
                 }
-                items.Add(new Choice(sensor.Key.Identifier, label, sensor.Kind, false));
+                items.Add(new Choice(sensor.Key.Identifier, label, sensor.Kind, false, sensor.LhmName));
             }
             items.ForEach(i => seen.Add(i.Ref));
             groups.Add((device is null ? PageInfo.Title(PageInfo.ForDevice(dev)) : null, items));
@@ -204,17 +275,27 @@ internal sealed class EditPanel
             {
                 continue;
             }
+            var boxes = new List<CheckBox>();
             if (heading is not null)
             {
-                panel.Children.Add(Ui.Text(heading, "Style.Text.Table").At(top: 4, bottom: 4));
+                var headingText = Ui.Text(heading, "Style.Text.Table").At(top: 4, bottom: 4);
+                panel.Children.Add(headingText);
+                _headings.Add((headingText, boxes));
             }
             foreach (var choice in shown)
             {
-                var box = new CheckBox { Content = choice.Label, Margin = new Thickness(0, 0, 0, 4) };
+                // 長い名前はパネルの右端で途中から消えるので「…」で切り、全部はツールチップで見せる
+                var box = new CheckBox
+                {
+                    Content = new TextBlock { Text = choice.Label, TextTrimming = TextTrimming.CharacterEllipsis },
+                    ToolTip = choice.Label,
+                    Margin = new Thickness(0, 0, 0, 4),
+                };
                 System.Windows.Automation.AutomationProperties.SetName(box, choice.Label);
                 box.Click += (_, _) => Toggle(group, choice.Ref, box.IsChecked == true);
                 panel.Children.Add(box);
                 _boxes.Add((box, choice, group));
+                boxes.Add(box);
             }
         }
         return panel;

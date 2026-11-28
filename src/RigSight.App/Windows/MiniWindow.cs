@@ -25,6 +25,7 @@ public sealed class MiniWindow : Window
     private readonly AppServices _services;
     private readonly MiniController _controller;
     private readonly StackPanel _rows = new();
+    private readonly Border _card;
     private readonly Path _pinIcon;
     private readonly List<(string Ref, TextBlock Value, Sparkline Spark)> _cells = [];
     private bool _closingForReal;
@@ -66,6 +67,7 @@ public sealed class MiniWindow : Window
         body.Children.Add(_rows);
 
         var card = new Border { Width = CardWidth, Child = body, Margin = new Thickness(0, 0, 0, ShadowOffset) };
+        _card = card;
         card.SetResourceReference(Border.BackgroundProperty, "Brush.Surface");
         card.SetResourceReference(Border.BorderBrushProperty, "Brush.Stroke");
         card.SetResourceReference(Border.BorderThicknessProperty, "Border.Card");
@@ -128,7 +130,7 @@ public sealed class MiniWindow : Window
     {
         var mini = _services.Settings.Mini;
         var height = Math.Max(1, _cells.Count) * RowHeight + TitleHeight + BodyPadding + ShadowOffset;
-        var rect = Placement.Mini(mini.Left, mini.Top, CardWidth, height, Monitors.WorkAreasDip());
+        var rect = Placement.Mini(mini.Left, mini.Top, _card.Width, height, Monitors.WorkAreasDip());
         Left = rect.X;
         Top = rect.Y;
         Show();
@@ -162,6 +164,8 @@ public sealed class MiniWindow : Window
         _cells.Clear();
         var catalog = _services.Catalog;
         var scale = TryFindResource("Type.Scale") is double s ? s : 1.0;
+        // 文字を大きくしたときは、名前が「CPU…」と切れないよう、幅も同じ倍率で広げる
+        _card.Width = CardWidth * scale;
         foreach (var valueRef in _services.Settings.Mini.Sensors)
         {
             var name = new TextBlock { Text = RefText.DisplayName(catalog, valueRef), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };

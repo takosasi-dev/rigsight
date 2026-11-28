@@ -2,13 +2,15 @@
 // 画面の部品は持たない。PC を特定できる値は扱わない(型番・容量・位置だけ)。
 using System.Globalization;
 using RigSight.App.Pages.Detail;
+using RigSight.Core.Alerts;
 using RigSight.Core.Catalog;
 using RigSight.Core.Model;
 
 namespace RigSight.App.Pages.Topology;
 
 /// <param name="Ref">値の参照(役割の ID かセンサーの鍵)。</param>
-internal sealed record TopoValue(string Label, string Ref, SensorKind Kind);
+/// <param name="HideLabel">画面ではラベルを出さない(読み上げには使う)。幅の狭いファンの箱で、値を切らないため。</param>
+internal sealed record TopoValue(string Label, string Ref, SensorKind Kind, bool HideLabel = false);
 
 /// <param name="Title">箱の種類(「CPU」「スロット」など)。</param>
 /// <param name="Name">型番。取れなければ「取得できません」。</param>
@@ -22,13 +24,18 @@ internal static class TopologyModel
 {
     public const string Unknown = "取得できません";
 
-    /// <summary>頂点(マザーボード)と、その下の箱(CPU・GPU・メモリ・ストレージ)を作る。</summary>
-    public static TopoNode Build(StaticInfo info, SensorCatalog catalog)
+    /// <summary>頂点(マザーボード)と、その下の箱(CPU・GPU・メモリ・ストレージ、回っているファンがあればファン)を作る。</summary>
+    /// <param name="fans">今回っているマザーボードのファン(Catalog.Fans)。null か空ならファンの箱を作らない。</param>
+    public static TopoNode Build(StaticInfo info, SensorCatalog catalog, IReadOnlyList<FanRow>? fans = null)
     {
         var groups = new List<TopoNode> { Cpu(info, catalog) };
         groups.AddRange(Gpus(info, catalog));
         groups.Add(Memory(info));
         groups.Add(Storage(info, catalog));
+        if (fans is { Count: > 0 })
+        {
+            groups.Add(Fans(fans));
+        }
 
         var board = info.Board;
         var name = board is null ? Unknown : Join(" ", board.Manufacturer, board.Product);
@@ -123,6 +130,25 @@ internal static class TopologyModel
         var name = drives.Count == 0 ? Unknown : $"{drives.Count} 台";
         return new TopoNode("Storage", "ストレージ", name, "", DeviceKind.Storage, [], drives);
     }
+
+    /// <summary>ファンの箱(n 個)と、1つずつの箱(表示名と回転数)。押すとマザーボードの詳細。</summary>
+    private static TopoNode Fans(IReadOnlyList<FanRow> fans)
+    {
+        var leaves = fans.Select((f, i) => new TopoNode("Fan" + i, "ファン", f.Name, "", DeviceKind.Motherboard,
+            [new TopoValue("回転数", f.Key.Identifier, SensorKind.Fan, HideLabel: true)], [])).ToList();
+        return new TopoNode("Fans", "ファン", $"{fans.Count} 個", "", DeviceKind.Motherboard, [], leaves);
+    }
+
+    /// <summary>箱の印の文字(色だけで区別しない。画面設計書 3.5)。アラートの基準を超えていなければ null。</summary>
+    public static string? BadgeText(AlertLevel level) => level switch
+    {
+        AlertLevel.Red => "警告",
+        AlertLevel.Amber => "注意",
+        _ => null,
+    };
+
+    /// <summary>ファンの箱を作り直す目安(回っているファンの鍵の集合。順は一覧の順)。</summary>
+    public static string FanStamp(IReadOnlyList<FanRow> fans) => string.Join('|', fans.Select(f => f.Key.Identifier));
 
     private static List<TopoValue> DriveValues(SensorCatalog catalog, string? hardwareId)
     {

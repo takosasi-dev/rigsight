@@ -38,7 +38,10 @@ public sealed partial class SourceScanTests
     [MemberData(nameof(BannedWords))]
     public void Source_BannedWord_IsAbsent(string word)
     {
+        // 通信は App の Net フォルダの中だけ
+        var net = Path.Combine(Root, "src", "RigSight.App", "Net") + Path.DirectorySeparatorChar;
         var hits = SourceFiles()
+            .Where(p => !(word == "HttpClient" && p.StartsWith(net, StringComparison.OrdinalIgnoreCase)))
             .Where(p => File.ReadAllText(p).Contains(word, StringComparison.Ordinal))
             .Select(p => Path.GetRelativePath(Root, p))
             .ToList();

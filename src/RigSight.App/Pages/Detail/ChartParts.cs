@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using Path = System.Windows.Shapes.Path;
 using RigSight.App.Controls;
 using RigSight.Core.Format;
 using RigSight.Core.Model;
@@ -117,25 +118,47 @@ internal static class SeriesStyle
     }
 
     /// <summary>グラフの下の凡例(線の見本 18 × 6 と名前)を作り直す。</summary>
-    public static void FillLegend(Panel panel, IReadOnlyList<SeriesInput> inputs)
+    /// <param name="remove">渡すと、項目ごとに「×」(その系列をグラフから外す。引数は inputs の番号)を付ける。</param>
+    public static void FillLegend(Panel panel, IReadOnlyList<SeriesInput> inputs, Action<int>? remove = null)
     {
         panel.Children.Clear();
         var slots = Slots([.. inputs.Select(x => x.Kind)]);
         for (var n = 0; n < inputs.Count; n++)
         {
             var i = slots[n];
-            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 16, 0) };
+            var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, remove is null ? 16 : 12, 0) };
             var line = new Line { X1 = 0, Y1 = 3, X2 = 18, Y2 = 3, StrokeThickness = 2, Width = 18, Height = 6, VerticalAlignment = VerticalAlignment.Center };
             line.SetResourceReference(Shape.StrokeProperty, BrushKey(i));
             if (Dash(i) is { } dash)
             {
                 line.StrokeDashArray = new DoubleCollection(dash.Select(d => d / 2));
             }
-            var text = new TextBlock { Text = LabelWithUnit(inputs[n].Name, inputs[n].Kind), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var label = LabelWithUnit(inputs[n].Name, inputs[n].Kind);
+            var text = new TextBlock { Text = label, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             text.SetResourceReference(FrameworkElement.StyleProperty, "Style.Text.Caption");
             item.Children.Add(line);
             item.Children.Add(text);
+            if (remove is not null)
+            {
+                item.Children.Add(RemoveButton(label, n, remove));
+            }
             panel.Children.Add(item);
         }
+    }
+
+    /// <summary>凡例の「×」。押すとその系列をグラフから外す。</summary>
+    private static Button RemoveButton(string label, int index, Action<int> remove)
+    {
+        var icon = new Path { Width = 10, Height = 10, Stretch = Stretch.Uniform, StrokeThickness = 1.6, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+        icon.SetResourceReference(Path.DataProperty, "Icon.Close");
+        icon.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Control.Foreground))
+        {
+            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1),
+        });
+        var button = new Button { Content = icon, Width = 20, Height = 20, Margin = new Thickness(2, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "グラフから外す" };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "Style.Button.Icon");
+        System.Windows.Automation.AutomationProperties.SetName(button, $"{label} をグラフから外す");
+        button.Click += (_, _) => remove(index);
+        return button;
     }
 }

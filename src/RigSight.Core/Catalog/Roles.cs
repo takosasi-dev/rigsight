@@ -33,6 +33,9 @@ public static class Roles
         new(RoleIds.MemoryAvailable, DeviceKind.Memory, SensorKind.Data, "メモリ空き", ["Memory Available"]),
         new(RoleIds.StorageDrives, DeviceKind.Storage, SensorKind.Other, "ドライブの一覧", [], Synthetic: true, IsList: true),
         new(RoleIds.StorageFirstTemperature, DeviceKind.Storage, SensorKind.Temperature, "最初のドライブの温度", [], Synthetic: true),
+        new(RoleIds.FpsCurrent, DeviceKind.Gpu, SensorKind.FrameRate, "FPS", [], Synthetic: true),
+        new(RoleIds.FpsLow1, DeviceKind.Gpu, SensorKind.FrameRate, "FPS 下位 1%", [], Synthetic: true),
+        new(RoleIds.FpsFrameTime, DeviceKind.Gpu, SensorKind.FrameTime, "フレーム時間", [], Synthetic: true),
     ];
 
     private static readonly Dictionary<string, RoleDefinition> ById = All.ToDictionary(r => r.Id, StringComparer.Ordinal);
@@ -40,4 +43,7 @@ public static class Roles
     public static RoleDefinition? Find(string id) => ById.GetValueOrDefault(id);
 
     public static bool IsRoleId(string valueRef) => ById.ContainsKey(valueRef);
+
+    /// <summary>FPS の役割(計測がオンで取得元がある時だけ一覧にある)。</summary>
+    public static bool IsFps(string roleId) => roleId is RoleIds.FpsCurrent or RoleIds.FpsLow1 or RoleIds.FpsFrameTime;
 }

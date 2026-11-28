@@ -80,7 +80,7 @@ internal static class SettingsUi
         return grid;
     }
 
-    private static Control? FirstControl(DependencyObject root)
+    internal static Control? FirstControl(DependencyObject root)
     {
         if (root is Control c)
         {
@@ -248,7 +248,7 @@ internal static class SettingsUi
         var list = new List<RefChoice>();
         foreach (var role in Roles.All)
         {
-            if (SettingsValidator.IsValidRef(role.Id, allowList: false))
+            if (SettingsValidator.IsValidRef(role.Id, allowList: false) && (!Roles.IsFps(role.Id) || catalog.Resolve(role.Id) is not null))
             {
                 list.Add(new RefChoice(role.Id, $"{role.Label}(代表)"));
             }

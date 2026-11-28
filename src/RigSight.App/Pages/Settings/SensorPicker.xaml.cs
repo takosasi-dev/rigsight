@@ -20,7 +20,8 @@ public sealed record SensorChoice(string Ref, string Title, string Detail, Senso
     public static List<SensorChoice> Build(SensorCatalog catalog, string? current)
     {
         var list = new List<SensorChoice>();
-        foreach (var role in Roles.All.Where(r => !r.IsList))
+        // FPS は測っている間だけ選べる(オフの間に選んでも「—」になるだけなので出さない)
+        foreach (var role in Roles.All.Where(r => !r.IsList && (!Roles.IsFps(r.Id) || catalog.Resolve(r.Id) is not null)))
         {
             var key = catalog.Resolve(role.Id);
             list.Add(new SensorChoice(role.Id, role.Label,

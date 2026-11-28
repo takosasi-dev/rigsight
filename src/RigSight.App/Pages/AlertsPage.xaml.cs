@@ -1,6 +1,6 @@
 // アラートのページ(SCR-05): ルールの一覧と状態を出し、右のパネルでルールを足す・直す。有効の切り替えと削除は一覧の行で行う。
 // 変更は services.Settings.Alerts を書き換えて Commit。保存に失敗したら赤字で理由を出し、ファイルから読み直して一覧を戻す。
-// 新しいルールのしきい値は空欄で始め、無効のまま作る(推測の値を入れない。INV-8)。
+// 新しいルールのしきい値は空欄で始め、無効のまま作る(推測の値を入れない。INV-8)。下に発報の履歴(新しい順。押すと詳細へ)。
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,6 +12,7 @@ using RigSight.App.Shell;
 using RigSight.Core.Alerts;
 using RigSight.Core.Format;
 using RigSight.Core.Model;
+using RigSight.Core.Records;
 using RigSight.Core.Settings;
 
 namespace RigSight.App.Pages;
@@ -64,13 +65,31 @@ public sealed class AlertRow(Guid ruleId, bool enabled, string sensorName, strin
     };
 }
 
+/// <summary>発報の履歴の1行(画面に出す文字だけを持つ)。</summary>
+public sealed record AlertHistoryRow(AlertHistoryEntry Entry, string At, string SensorName, string ValueText, string Condition, string NotifiedText)
+{
+    public const string Notified = "した";
+    public const string NotNotified = "再通知の間隔の内";
+
+    public string Hint => "押すと、このセンサーの詳細のページを開きます";
+    public string AccessibleText => $"{At} {SensorName} {ValueText} {Condition} 通知 {NotifiedText}";
+
+    /// <summary>表示名は記録した時の物を出す(別名を後から変えても、発報の時の名前が分かるように)。</summary>
+    public static AlertHistoryRow From(AlertHistoryEntry e) => new(e,
+        e.AtUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss", Ui.Inv), e.DisplayName, e.ValueText,
+        $"{e.ThresholdText} {AlertText.Word(e.Comparison)}", e.Notified ? Notified : NotNotified);
+}
+
 public partial class AlertsPage : UserControl, IPage
 {
     /// <summary>この幅より狭いと、パネルを一覧の代わりに出す(ウィンドウの幅 1180 px からナビゲーションと余白を引いた値)。</summary>
     private const double NarrowWidth = 910;
 
     private readonly AppServices _services;
+    private readonly INavigator _navigator;
     private readonly ObservableCollection<AlertRow> _rows = [];
+    private readonly ObservableCollection<AlertHistoryRow> _history = [];
+    private bool _subscribed;
     private bool _editorOpen;
     private Guid? _editingId;
     private Comparison _comparison = Comparison.GreaterOrEqual;
@@ -83,17 +102,35 @@ public partial class AlertsPage : UserControl, IPage
     public AlertsPage(AppServices services, INavigator navigator)
     {
         _services = services;
-        _ = navigator; // 通知からの移動はシェルが受け持つので、このページでは使わない
+        _navigator = navigator;
         InitializeComponent();
         AlertsList.ItemsSource = _rows;
+        HistoryList.ItemsSource = _history;
         Picker.Picked += _ => UpdateDraft();
     }
 
     // ---- IPage ----
 
-    public void OnShown(object? arg) => Rebuild();
+    public void OnShown(object? arg)
+    {
+        if (!_subscribed)
+        {
+            _services.AlertHistoryChanged += RebuildHistory;
+            _subscribed = true;
+        }
+        Rebuild();
+        RebuildHistory();
+    }
 
-    public void OnHidden() => CloseEditor();
+    public void OnHidden()
+    {
+        CloseEditor();
+        if (_subscribed)
+        {
+            _services.AlertHistoryChanged -= RebuildHistory;
+            _subscribed = false;
+        }
+    }
 
     public void OnSample(SampleBatch batch) => UpdateStatuses();
 
@@ -153,6 +190,58 @@ public partial class AlertsPage : UserControl, IPage
                 row.State = st.State;
                 row.LastFired = st.LastFiredUtc is { } at ? at.ToLocalTime().ToString("MM/dd HH:mm", Ui.Inv) : ValueFormat.NoValue;
             }
+        }
+    }
+
+    // ---- 発報の履歴 ----
+
+    private void RebuildHistory()
+    {
+        var entries = _services.AlertHistory.All;
+        _history.Clear();
+        for (var i = entries.Count - 1; i >= 0; i--)
+        {
+            _history.Add(AlertHistoryRow.From(entries[i]));
+        }
+        var empty = entries.Count == 0;
+        HistoryList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        HistoryHeader.Visibility = HistoryList.Visibility;
+        HistoryEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        HistoryClear.IsEnabled = !empty;
+        HistoryCount.Text = empty ? "" : $"{entries.Count} 件(新しい順。{AlertHistory.MaxEntries} 件まで残します)";
+    }
+
+    private void OnClearHistory(object sender, RoutedEventArgs e)
+    {
+        if (_history.Count > 0 && Dialogs.Confirm(Window.GetWindow(this), $"発報の履歴 {_history.Count} 件を消します。消しますか?", "消す"))
+        {
+            _services.ClearAlertHistory();
+        }
+    }
+
+    private void OnHistoryRowClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: AlertHistoryRow row })
+        {
+            OpenDetail(row);
+        }
+    }
+
+    private void OnHistoryKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && (Keyboard.FocusedElement as FrameworkElement)?.DataContext is AlertHistoryRow row)
+        {
+            OpenDetail(row);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>そのセンサーの区分の詳細ページへ移る。センサーが今の一覧に無ければ移らない。</summary>
+    private void OpenDetail(AlertHistoryRow row)
+    {
+        if (_services.Catalog.Find(new SensorKey(row.Entry.Sensor))?.Device is { } device)
+        {
+            _navigator.Go(PageInfo.ForDevice(device));
         }
     }
 
@@ -423,6 +512,7 @@ public partial class AlertsPage : UserControl, IPage
     {
         var narrow = ActualWidth > 0 && ActualWidth < NarrowWidth;
         var hasRules = _services.Settings.Alerts.Count > 0;
+        LeftColumn.Visibility = narrow && _editorOpen ? Visibility.Collapsed : Visibility.Visible;
         if (narrow && _editorOpen)
         {
             ListArea.Visibility = Visibility.Collapsed;

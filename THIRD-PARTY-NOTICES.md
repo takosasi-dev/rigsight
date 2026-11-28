@@ -23,7 +23,16 @@ RigSight's own code is under the MIT License. It uses the libraries below **unmo
 | System.CodeDom | 11.0.0 | 推移 | MIT | https://github.com/dotnet/dotnet | `licenses/MIT-dotnet.txt` |
 | System.IO.Ports(と `runtime.*.runtime.native.System.IO.Ports`) | 10.0.3 | 推移 | MIT | https://github.com/dotnet/dotnet | `licenses/MIT-dotnet.txt` |
 | System.IO.FileSystem.AccessControl | 5.0.0 | 推移 | MIT | https://github.com/dotnet/runtime | `licenses/MIT-dotnet.txt` |
+| Microsoft.Diagnostics.Tracing.TraceEvent(`Microsoft.Diagnostics.FastSerialization`・`Dia2Lib`・`TraceReloggerLib` を含む) | 4.0.2 | 直接 | MIT | https://github.com/microsoft/perfview | `licenses/MIT-perfview.txt` |
+| Microsoft.Diagnostics.NETCore.Client | 0.2.661903 | 推移 | MIT | https://github.com/dotnet/diagnostics | `licenses/MIT-dotnet.txt` |
+| Microsoft.Extensions.Logging.Abstractions | 8.0.3 | 推移 | MIT | https://github.com/dotnet/runtime | `licenses/MIT-dotnet.txt` |
+| Microsoft.Extensions.DependencyInjection.Abstractions | 8.0.2 | 推移 | MIT | https://github.com/dotnet/runtime | `licenses/MIT-dotnet.txt` |
+| System.Reflection.TypeExtensions | 4.7.0 | 推移 | MIT | https://github.com/dotnet/corefx | `licenses/MIT-dotnet.txt` |
 | .NET ランタイムと Windows Desktop ランタイム(自己完結の配布に含まれる) | 10.0 | — | MIT | https://github.com/dotnet/dotnet | `licenses/MIT-dotnet.txt` |
+
+注: Microsoft.Diagnostics.Tracing.TraceEvent のパッケージに入っているネイティブの DLL(`msdia140.dll`・`KernelTraceControl.dll`)は、RigSight の配布物に入れていません(FPS の計測には使いません)。
+
+Note: the native DLLs that ship inside the Microsoft.Diagnostics.Tracing.TraceEvent package (`msdia140.dll`, `KernelTraceControl.dll`) are not included in the RigSight release; the FPS measurement does not use them.
 
 注: Mono.Posix.NETStandard 1.0.0 のパッケージにはライセンスの式が無く、ライセンスの URL の転送先は mono の LICENSE です。その文書は、ランタイムとクラスライブラリを MIT、一部の第三者のコードを 3 条項 BSD としています。
 

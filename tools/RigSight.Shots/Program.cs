@@ -27,6 +27,7 @@ internal static class Program
         app.InitializeComponent();
 
         var scenes = Scenes.All();
+        Scenes.AddFps(scenes);
         if (args[0] == "list")
         {
             foreach (var s in scenes)
@@ -37,6 +38,11 @@ internal static class Program
         }
 
         var outDir = Option(args, "--out") ?? "shots-out";
+        // --text-scale 1.5 で、Windows の「テキストのサイズ」150% のときの見え方を撮る
+        if (Option(args, "--text-scale") is { } textScale)
+        {
+            SkinManager.TextScaleOverride = double.Parse(textScale, CultureInfo.InvariantCulture);
+        }
         var scale = double.Parse(Option(args, "--scale") ?? "1", CultureInfo.InvariantCulture);
         Directory.CreateDirectory(outDir);
 
@@ -54,6 +60,11 @@ internal static class Program
                 Shoot(s, SkinId.Fluent, SkinMode.Dark, outDir, scale);
             }
             return 0;
+        }
+
+        if (args[0] == "perf")
+        {
+            return Perf(int.Parse(Option(args, "--seconds") ?? "120", CultureInfo.InvariantCulture), args.Contains("--dashboard"));
         }
 
         if (args[0] == "host-smoke")
@@ -266,6 +277,94 @@ internal static class Program
         }
         Console.WriteLine(code == 0 ? "host-smoke: ok" : "host-smoke: NG");
         return code;
+    }
+    /// <summary>
+    /// 常駐中の重さを測る(仕様書 NFR-1・NFR-2 の目安)。実物のセンサーを 1000 ms 間隔で読み、ログも書く。
+    /// 窓は表示しない。--dashboard を付けると、ダッシュボードのページにも毎回値を渡して描き直させる。
+    /// 測るのはこの撮影の道具のプロセスなので、本体の exe そのものの値ではない(管理者でない状態で読める範囲)。
+    /// </summary>
+    private static int Perf(int seconds, bool dashboard)
+    {
+        SkinManager.Apply(Application.Current.Resources, SkinId.Fluent, SkinMode.Dark, windowsHighContrast: false);
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments), "RigSightDemo", "perf-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+        var log = Serilog.Core.Logger.None;
+        var clock = new RigSight.Core.Model.SystemClock();
+        var env = new RigSight.App.Services.AppEnvironment(new RigSight.Core.Infra.AppPaths(root), clock, log,
+            new RigSight.Sensors.LhmSensorSource(log), new RigSight.Sensors.StaticInfoReader(log), new RigSight.Sensors.Native.SystemProcesses(),
+            RigSight.Sensors.PowerStatusReader.Read, () => clock.UtcNow, a => dispatcher.BeginInvoke(a));
+        var services = new RigSight.App.Services.AppServices(env);
+        var shell = new RigSight.App.Shell.ShellController(services);
+        var overlay = new RigSight.App.Windows.OverlayController(services);
+        var mini = new RigSight.App.Windows.MiniController(services);
+        var tray = new RigSight.App.Tray.TrayHost(services, shell, overlay, mini, () => { });
+        var samples = 0;
+        Border? host = null;
+        if (dashboard)
+        {
+            shell.Window.Go(RigSight.App.Shell.PageId.Dashboard);
+            var page = (shell.Window.FindName("PageHost") as ContentControl)?.Content as RigSight.App.Shell.IPage;
+            page?.OnShown(null);
+            host = new Border { Width = 1280, Height = 860, Child = RigSight.Shots.Scenes.ContentOf(shell.Window) };
+            host.Measure(new Size(1280, 860));
+            host.Arrange(new Rect(0, 0, 1280, 860));
+            services.UiSample += batch =>
+            {
+                page?.OnSample(batch);
+                // 窓を出していないので、描き直しの分をここで走らせる
+                host.UpdateLayout();
+                var bitmap = new RenderTargetBitmap(1280, 860, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(host);
+            };
+        }
+        services.UiSample += _ => samples++;
+        static void Pump(int ms)
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+            timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+        }
+        try
+        {
+            services.Start();
+            // 最初の読み込み(センサーを開く・仕様を読む)は測らない
+            Pump(8000);
+            using var me = System.Diagnostics.Process.GetCurrentProcess();
+            var cpu0 = me.TotalProcessorTime;
+            var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var samples0 = samples;
+            long peak = 0;
+            for (var i = 0; i < seconds; i += 5)
+            {
+                Pump(5000);
+                me.Refresh();
+                peak = Math.Max(peak, me.WorkingSet64);
+            }
+            me.Refresh();
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalSeconds;
+            var cpu = (me.TotalProcessorTime - cpu0).TotalSeconds;
+            var cores = Environment.ProcessorCount;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"perf: {(dashboard ? "ダッシュボードの描き直しあり" : "常駐だけ(画面なし)")} / {elapsed:F0} 秒 / 取得 {samples - samples0} 回 / CPU 時間 {cpu:F2} 秒 / 全論理 CPU({cores} 個)に対して {cpu / elapsed / cores * 100:F2} % / 1コアに対して {cpu / elapsed * 100:F1} % / ワーキングセットの最大 {peak / 1048576.0:F0} MB"));
+            Console.WriteLine($"perf: 取得の所要時間 {services.Hub.Health.P95Ms:F1} ms(直近 60 回の p95)");
+        }
+        finally
+        {
+            tray.Dispose();
+            services.Dispose();
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+            catch (IOException)
+            {
+                // 消せなくても計測は済んでいる
+            }
+        }
+        return 0;
     }
     private static FrameworkElement? FindById(DependencyObject root, string automationId)
     {

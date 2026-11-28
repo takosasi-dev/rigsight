@@ -33,6 +33,84 @@ public static partial class Scenes
             }))
         { AfterLayout = Wait });
 
+        list.Add(new("history-zoom", 1280, 860, "ドラッグで拡大した後(20:31〜20:40。前の範囲に戻るボタン・秒までの時刻の軸)",
+            () => Page(PageId.History, seconds: 3600, configure: keep(null), after: (host, shell) =>
+            {
+                Prepare(host, shell);
+                page?.SelectForShots([RoleIds.CpuTemperature, RoleIds.GpuTemperature, RoleIds.CpuLoad]);
+            }))
+        {
+            AfterLayout = _ =>
+            {
+                page?.WaitForLoad();
+                page?.ZoomForShots(DemoHost.Origin.AddMinutes(1), DemoHost.Origin.AddMinutes(10));
+                page?.WaitForLoad();
+            },
+        });
+
+        list.Add(new("history-keys", 1280, 860, "キーボードで拡大した後(+ を2回・左を1回。案内の文・前の範囲に戻るボタン)",
+            () => Page(PageId.History, seconds: 3600, configure: keep(null), after: (host, shell) =>
+            {
+                Prepare(host, shell);
+                page?.SelectForShots([RoleIds.CpuTemperature, RoleIds.GpuTemperature, RoleIds.CpuLoad]);
+            }))
+        {
+            AfterLayout = _ =>
+            {
+                foreach (var key in new[] { System.Windows.Input.Key.OemPlus, System.Windows.Input.Key.Add, System.Windows.Input.Key.Left })
+                {
+                    page?.WaitForLoad();
+                    page?.ChartKey(key);
+                }
+                page?.WaitForLoad();
+                page?.ShowKeyHintForShots();
+            },
+        });
+
+        list.Add(new("history-selecting", 1280, 860, "グラフをドラッグしている途中(20:31〜20:40 の帯)",
+            () => Page(PageId.History, seconds: 3600, configure: keep(null), after: (host, shell) =>
+            {
+                Prepare(host, shell);
+                page?.SelectForShots([RoleIds.CpuTemperature, RoleIds.GpuTemperature, RoleIds.CpuLoad]);
+            }))
+        {
+            AfterLayout = _ =>
+            {
+                page?.WaitForLoad();
+                page?.SelectingForShots(DemoHost.Origin.AddMinutes(1), DemoHost.Origin.AddMinutes(10));
+            },
+        });
+
+        list.Add(new("history-hidden", 1280, 860, "統計の表の行を押して GPU 温度の線を隠した",
+            () => Page(PageId.History, seconds: 3600, configure: keep(null), after: (host, shell) =>
+            {
+                Prepare(host, shell);
+                page?.SelectForShots([RoleIds.CpuTemperature, RoleIds.GpuTemperature, RoleIds.CpuLoad]);
+            }))
+        {
+            AfterLayout = _ =>
+            {
+                page?.WaitForLoad();
+                page?.HideForShots(RoleIds.GpuTemperature);
+            },
+        });
+
+        list.Add(new("history-many-narrow", 1024, 700, "8 本の統計の表を拡大した後(最小の窓・長い名前。ログの対象は全部)",
+            () => Page(PageId.History, seconds: 3600, configure: keep(s => s.Log.Target = LogTarget.All), after: (host, shell) =>
+            {
+                Prepare(host, shell);
+                page?.SelectForShots([RoleIds.CpuTemperature, RoleIds.GpuTemperature, RoleIds.CpuLoad, RoleIds.GpuLoad,
+                    "/intelcpu/0/temperature/0", "/intelcpu/0/load/2", "/lpc/nct0000/temperature/2", "/ram/load/0"]);
+            }))
+        {
+            AfterLayout = _ =>
+            {
+                page?.WaitForLoad();
+                page?.ZoomForShots(DemoHost.Origin.AddMinutes(1), DemoHost.Origin.AddMinutes(10));
+                page?.WaitForLoad();
+            },
+        });
+
         list.Add(new("history-scatter", 1280, 860, "散布図(CPU 温度と CPU ファン。ログの対象は全部)",
             () => Page(PageId.History, seconds: 3600, configure: keep(s => s.Log.Target = LogTarget.All), after: (host, shell) =>
             {

@@ -25,6 +25,9 @@ public static class RoleIds
     public const string MemoryAvailable = "Memory.Available";
     public const string StorageDrives = "Storage.Drives";             // 合成(一覧)
     public const string StorageFirstTemperature = "Storage.FirstTemperature"; // 合成
+    public const string FpsCurrent = "Fps.Current";                   // 合成(FPS の計測がオンで、取得元がある時だけ)
+    public const string FpsLow1 = "Fps.Low1";                         // 合成(下位 1% の FPS)
+    public const string FpsFrameTime = "Fps.FrameTime";               // 合成(フレーム時間の平均 ms)
 
     /// <summary>合成の役割のセンサーの鍵(rigsight:役割の ID)。</summary>
     public static SensorKey SyntheticKey(string roleId) => new(SensorKey.SyntheticPrefix + roleId);

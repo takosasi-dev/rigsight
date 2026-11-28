@@ -28,12 +28,15 @@ public partial class DetailPage : UserControl, IPage
     private const double NarrowWidth = 910;
 
     private const string NoSensorsText = "この区分のセンサーは見つかりませんでした";
+    private const string NoSeriesText = "グラフに出せるセンサーがありません";
+    private const string EmptyChartText = "表の「グラフに足す」で線を足せます";
     private const string NotebookNote = "ノート PC では、ファンと電圧は EC(組み込みコントローラー)が受け持つことが多く、LHM で読めない機種があります。仕様の欄は WMI から読めています。";
 
     private readonly AppServices _services;
     private readonly DeviceKind _device;
     private readonly List<SensorKey> _series = [];
     private List<SensorRow> _rows = [];
+    private List<object> _items = [];
     private string? _unitId;
     private bool _built;
     private bool _seriesChosen;
@@ -60,7 +63,18 @@ public partial class DetailPage : UserControl, IPage
                 RefreshSpec();
             }
         };
-        SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width < NarrowWidth);
+        // 文字を大きくしたときは、表の名前の列が潰れないよう、境目の幅も同じ倍率で広げる
+        SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width < NarrowWidth * Dashboard.Ui.TextScale());
+        // Ctrl+F で「名前で探す」へ
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && FilterRow.Visibility == Visibility.Visible)
+            {
+                e.Handled = true;
+                FilterBox.Focus();
+                FilterBox.SelectAll();
+            }
+        };
         Sensors.LayoutUpdated += (_, _) => AlignHeader();
         ApplyLayout(false);
     }
@@ -111,6 +125,9 @@ public partial class DetailPage : UserControl, IPage
 
     // ---- 撮影・試験用 ----
 
+    /// <summary>「名前で探す」に文字を入れる(撮影用)。</summary>
+    internal void SetFilter(string text) => FilterBox.Text = text;
+
     /// <summary>ストレージの「推移」を出す(撮影用)。</summary>
     internal void ShowTrend()
     {
@@ -160,7 +177,7 @@ public partial class DetailPage : UserControl, IPage
             }
         }
         _rows = rows;
-        Sensors.ItemsSource = items;
+        _items = items;
 
         // グラフの系列: 一覧から消えた物は外す。最初は、その台の温度と使用率(代表センサーを優先)
         _series.RemoveAll(k => catalog.Find(k) is null);
@@ -178,6 +195,7 @@ public partial class DetailPage : UserControl, IPage
         }
         UpdateSeriesIndexes();
         UpdateStatus(catalog);
+        ApplyFilter();
         RefreshSpec();
         UpdateValues(_services.Hub.Latest);
         UpdateChart();
@@ -258,7 +276,7 @@ public partial class DetailPage : UserControl, IPage
         var showStatus = loading || failed || empty;
         StatusPanel.Visibility = showStatus ? Visibility.Visible : Visibility.Collapsed;
         Sensors.Visibility = HeaderRow.Visibility = showStatus ? Visibility.Collapsed : Visibility.Visible;
-        ShowHiddenBox.Visibility = ResetButton.Visibility = showStatus ? Visibility.Collapsed : Visibility.Visible;
+        ShowHiddenBox.Visibility = ResetButton.Visibility = FilterRow.Visibility = showStatus ? Visibility.Collapsed : Visibility.Visible;
         ChartCard.Visibility = showStatus ? Visibility.Collapsed : Visibility.Visible;
         SpecCard.Margin = new Thickness(0, showStatus ? 0 : 16, 0, 0);
         if (loading)
@@ -314,12 +332,14 @@ public partial class DetailPage : UserControl, IPage
         var catalog = _services.Catalog;
         var end = latestUtc ?? _services.Hub.Latest?.UtcAt ?? _services.Clock.UtcNow;
         var inputs = new List<SeriesInput>(_series.Count);
+        var keys = new List<SensorKey>(_series.Count);
         foreach (var key in _series)
         {
             if (catalog.Find(key) is not { } info)
             {
                 continue;
             }
+            keys.Add(key);
             var points = _services.Ring.Snapshot(key, _rangeSeconds);
             var times = new DateTime[points.Count];
             var values = new double[points.Count];
@@ -330,13 +350,34 @@ public partial class DetailPage : UserControl, IPage
             }
             inputs.Add(new SeriesInput(catalog.DisplayName(key), info.Kind, times, values));
         }
+        Chart.EmptyText = _series.Count == 0 ? EmptyChartText : NoSeriesText;
         Chart.SetData(SeriesStyle.Build(inputs), end.AddSeconds(-_rangeSeconds), end);
-        var stamp = string.Join('|', inputs.Select(i => i.Name + i.Kind));
+        ClearChartButton.IsEnabled = _series.Count > 0;
+        var stamp = string.Join('|', inputs.Select((i, n) => keys[n].Identifier + "=" + i.Name + i.Kind));
         if (stamp != _legendStamp)
         {
             _legendStamp = stamp;
-            SeriesStyle.FillLegend(Legend, inputs);
+            // 凡例の「×」でその線を外す(表の「グラフ中」を探して押さなくてよい)
+            SeriesStyle.FillLegend(Legend, inputs, n => RemoveSeries(keys[n]));
         }
+    }
+
+    private void RemoveSeries(SensorKey key)
+    {
+        ClearMessage();
+        if (_series.Remove(key))
+        {
+            UpdateSeriesIndexes();
+            UpdateChart();
+        }
+    }
+
+    private void OnClearChart(object sender, RoutedEventArgs e)
+    {
+        ClearMessage();
+        _series.Clear();
+        UpdateSeriesIndexes();
+        UpdateChart();
     }
 
     private void OnChartButton(object sender, RoutedEventArgs e)
@@ -696,6 +737,53 @@ public partial class DetailPage : UserControl, IPage
         Apply(_services.SetAlias(row.Key, alias));
     }
 
+    // ---- 名前で探す ----
+
+    /// <summary>表を「名前で探す」の文字で絞る。行は作り直さず、並べる物だけを替える(仮想化は保つ)。</summary>
+    private void ApplyFilter()
+    {
+        var query = FilterBox.Text;
+        var shown = SensorFilter.Apply(_items, query);
+        Sensors.ItemsSource = shown;
+        var shownRows = SensorFilter.CountRows(shown);
+        FilterCount.Text = SensorFilter.CountText(shownRows, SensorFilter.CountRows(_items), query);
+        FilterHint.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        // 合う行が無いときは、列の見出しの代わりに「合うセンサーはありません」を出す(表の状態の帯が出ている間は出さない)
+        var noMatch = shownRows == 0 && !string.IsNullOrWhiteSpace(query) && Sensors.Visibility == Visibility.Visible;
+        NoMatchText.Visibility = noMatch ? Visibility.Visible : Visibility.Collapsed;
+        HeaderRow.Visibility = Sensors.Visibility == Visibility.Visible && !noMatch ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnFilterChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_built)
+        {
+            ApplyFilter();
+        }
+        else
+        {
+            FilterHint.Visibility = FilterBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>Esc で空に戻す。Enter と下の矢印で、表の最初の行へ移る。</summary>
+    private void OnFilterKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && FilterBox.Text.Length > 0)
+        {
+            e.Handled = true;
+            FilterBox.Text = "";
+        }
+        else if (e.Key is Key.Enter or Key.Down && Sensors.ItemsSource is List<object> shown && shown.OfType<SensorRow>().FirstOrDefault() is { } first)
+        {
+            e.Handled = true;
+            Sensors.SelectedItem = first;
+            Sensors.ScrollIntoView(first);
+            Sensors.UpdateLayout();
+            (Sensors.ItemContainerGenerator.ContainerFromItem(first) as ListBoxItem)?.Focus();
+        }
+    }
+
     // ---- 上部の操作 ----
 
     private void OnShowHiddenChanged(object sender, RoutedEventArgs e)
@@ -764,9 +852,10 @@ public partial class DetailPage : UserControl, IPage
         LeftColumn.Width = narrow ? star : new GridLength(3, GridUnitType.Star);
         GapColumn.Width = new GridLength(narrow ? 0 : 24);
         RightColumn.Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
-        TopRow.Height = star;
+        // 狭いときは表に 3/5 の高さを渡す(半分ずつだと、探す欄と見出しの下に数行しか残らない)。グラフと仕様は下でスクロールする
+        TopRow.Height = narrow ? new GridLength(3, GridUnitType.Star) : star;
         GapRow.Height = new GridLength(narrow ? 16 : 0);
-        BottomRow.Height = narrow ? star : new GridLength(0);
+        BottomRow.Height = narrow ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
         Grid.SetRow(RightScroll, narrow ? 2 : 0);
         Grid.SetColumn(RightScroll, narrow ? 0 : 2);
     }

@@ -6,6 +6,29 @@
              xmlns:controls="clr-namespace:RigSight.App.Controls"
              Focusable="False"
              AutomationProperties.AutomationId="History.Page">
+  <UserControl.Resources>
+    <!-- 統計の表の行(凡例を兼ねる)。全体が押せる行で、マウスを重ねると地を Track にする -->
+    <Style x:Key="History.StatsRow" TargetType="ToggleButton">
+      <Setter Property="Background" Value="{DynamicResource Brush.Transparent}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusVisual.Control}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource Radius.Control}" Padding="4,2" MinHeight="24">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch" />
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="{DynamicResource Brush.Track}" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Resources>
   <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
@@ -40,22 +63,28 @@
           <RadioButton x:Name="RangeCustom" Content="任意" GroupName="HistoryRange" Style="{DynamicResource Style.Chip}" Checked="OnRangeChecked" />
         </StackPanel>
       </Border>
-      <Border Style="{DynamicResource Style.ChipGroup}" Margin="0,0,0,8" AutomationProperties.AutomationId="History.Mode">
+      <Border Style="{DynamicResource Style.ChipGroup}" Margin="0,0,16,8" AutomationProperties.AutomationId="History.Mode">
         <StackPanel Orientation="Horizontal">
           <RadioButton x:Name="ModeLine" Content="グラフ" GroupName="HistoryMode" IsChecked="True" Style="{DynamicResource Style.Chip}" Checked="OnModeChecked" />
           <RadioButton x:Name="ModeScatter" Content="散布図" GroupName="HistoryMode" Style="{DynamicResource Style.Chip}" Checked="OnModeChecked" />
         </StackPanel>
       </Border>
+      <Button x:Name="BackButton" Content="前の範囲に戻る" Click="OnBack" Style="{DynamicResource Style.Button.Small}" Margin="0,0,16,8"
+              VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.AutomationId="History.Back" />
+      <TextBlock x:Name="ZoomHint" Text="グラフを横にドラッグすると、その範囲を拡大します" Style="{DynamicResource Style.Text.Caption}"
+                 VerticalAlignment="Center" Margin="0,0,16,8" AutomationProperties.AutomationId="History.ZoomHint" />
+      <TextBlock x:Name="KeyHint" Text="左右で動かす・+ と - で拡大と縮小・Esc で戻る" Style="{DynamicResource Style.Text.Caption}" Visibility="Collapsed"
+                 VerticalAlignment="Center" Margin="0,0,0,8" AutomationProperties.AutomationId="History.KeyHint" />
     </WrapPanel>
 
     <!-- 任意の範囲(開始と終了の日時。分は 5 分刻み) -->
     <WrapPanel x:Name="CustomPanel" Grid.Row="2" Margin="0,0,0,8" Visibility="Collapsed" AutomationProperties.AutomationId="History.Custom">
       <TextBlock Text="開始" Style="{DynamicResource Style.Text.Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
-      <DatePicker x:Name="FromDate" Width="132" SelectedDateChanged="OnCustomChanged" AutomationProperties.Name="開始の日付" />
+      <DatePicker x:Name="FromDate" MinWidth="132" SelectedDateChanged="OnCustomChanged" AutomationProperties.Name="開始の日付" />
       <ComboBox x:Name="FromHour" Width="64" Margin="4,0,0,0" SelectionChanged="OnCustomChanged" AutomationProperties.Name="開始の時" />
       <ComboBox x:Name="FromMinute" Width="64" Margin="4,0,0,0" SelectionChanged="OnCustomChanged" AutomationProperties.Name="開始の分" />
       <TextBlock Text="終了" Style="{DynamicResource Style.Text.Caption}" VerticalAlignment="Center" Margin="16,0,8,0" />
-      <DatePicker x:Name="ToDate" Width="132" SelectedDateChanged="OnCustomChanged" AutomationProperties.Name="終了の日付" />
+      <DatePicker x:Name="ToDate" MinWidth="132" SelectedDateChanged="OnCustomChanged" AutomationProperties.Name="終了の日付" />
       <ComboBox x:Name="ToHour" Width="64" Margin="4,0,0,0" SelectionChanged="OnCustomChanged" AutomationProperties.Name="終了の時" />
       <ComboBox x:Name="ToMinute" Width="64" Margin="4,0,0,0" SelectionChanged="OnCustomChanged" AutomationProperties.Name="終了の分" />
     </WrapPanel>
@@ -107,6 +136,10 @@
               </ListBox.Resources>
             </ListBox>
 
+            <!-- 範囲にログが無いとき -->
+            <TextBlock x:Name="SensorsEmpty" Grid.Row="1" Text="この範囲に記録された値はありません" Style="{DynamicResource Style.Text.Caption}"
+                       TextWrapping="Wrap" Margin="4,0,4,0" Visibility="Collapsed" AutomationProperties.AutomationId="History.SensorsEmpty" />
+
             <!-- 散布図の X と Y -->
             <StackPanel x:Name="ScatterPicker" Grid.Row="1" Visibility="Collapsed" Margin="4,0,4,0">
               <TextBlock Text="横軸(X)" Style="{DynamicResource Style.Text.Caption}" />
@@ -139,8 +172,11 @@
                         </Path.LayoutTransform>
                       </Path>
                     </Button>
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding TimeText}" VerticalAlignment="Center" Width="76" Typography.NumeralAlignment="Tabular"
-                               FontSize="{DynamicResource Type.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+                    <Button DockPanel.Dock="Left" Click="OnZoomToMarker" Style="{DynamicResource Style.Button.Link}" MinWidth="80" Padding="0,2,4,2"
+                            VerticalAlignment="Center" HorizontalContentAlignment="Left" ToolTip="前後 10 分を拡大して見る"
+                            AutomationProperties.Name="{Binding ZoomName}">
+                      <TextBlock Text="{Binding TimeText}" Typography.NumeralAlignment="Tabular" FontSize="{DynamicResource Type.Caption}" />
+                    </Button>
                     <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="30" VerticalAlignment="Center" Margin="0,0,4,0"
                              KeyDown="OnMarkerLabelKeyDown" LostKeyboardFocus="OnMarkerLabelLostFocus"
                              AutomationProperties.Name="目印のラベル(1〜30 文字)" />
@@ -159,9 +195,13 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-          <controls:LineChart x:Name="Chart" TimeFormat="MM/dd HH:mm" AutomationProperties.AutomationId="History.Chart" />
+          <controls:LineChart x:Name="Chart" TimeFormat="MM/dd HH:mm" EnableRangeSelect="True" AutomationProperties.AutomationId="History.Chart"
+                               AutomationProperties.Name="履歴のグラフ" FocusVisualStyle="{DynamicResource FocusVisual.Inset}" />
           <history:ScatterChart x:Name="Scatter" Visibility="Collapsed" AutomationProperties.AutomationId="History.Scatter" />
-          <WrapPanel x:Name="Legend" Grid.Row="1" Margin="0,8,0,0" />
+          <!-- 文字を大きくしたときや 8 本のときもグラフが潰れないよう、表の高さに上限を付ける -->
+          <ScrollViewer Grid.Row="1" Margin="0,8,0,0" MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel x:Name="Stats" AutomationProperties.AutomationId="History.Stats" />
+          </ScrollViewer>
 
           <!-- 読み込み中・散布図の案内(グラフの上に重ねる) -->
           <StackPanel x:Name="Overlay" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" MaxWidth="420">

@@ -36,7 +36,14 @@ public static partial class Scenes
             })) { AllSkins = false });
         list.Add(new("alerts-new", 1280, 860, "アラート: ルールを足すパネル(しきい値は空欄)", () => HPage(PageId.Alerts,
             after: (_, shell) => PageOf<AlertsPage>(shell)?.OpenEditor(null))));
-        list.Add(new("alerts-empty", 1280, 860, "アラート: ルールが無い", () => HPage(PageId.Alerts, configure: s => s.Alerts.Clear())));
+        list.Add(new("alerts-empty", 1280, 860, "アラート: ルールが無い(発報の履歴も空)", () => HPage(PageId.Alerts, configure: s => s.Alerts.Clear())));
+        list.Add(new("alerts-history", 1280, 860, "アラート: 発報の履歴(GPU 温度の発報と、作り物の古い記録 40 件)", () => HPage(PageId.Alerts,
+            after: (host, shell) =>
+            {
+                AddFakeHistory(host, 40);
+                PageOf<AlertsPage>(shell)?.OnShown(null);
+            })));
+        list.Add(new("alerts-history-empty", 1280, 860, "アラート: ルールはあるが発報の記録はまだ無い", () => HPage(PageId.Alerts, seconds: 30)) { AllSkins = false });
         list.Add(new("alerts-narrow", 1024, 700, "アラート: 最小の幅で編集中", () => HPage(PageId.Alerts,
             after: (_, shell) => PageOf<AlertsPage>(shell)?.OpenEditor(0))) { AllSkins = false });
 
@@ -48,7 +55,16 @@ public static partial class Scenes
             page?.OnShown(null);
             page?.Select([.. host.Services.Sessions.Sessions.Select(x => x.Id)]);
         })));
-        list.Add(new("sessions-empty", 1280, 860, "セッション: まだ無い", () => HPage(PageId.Sessions, seconds: 30)));
+        list.Add(new("sessions-empty", 1280, 860, "セッション: まだ無い(名前の欄と始めるボタン)", () => HPage(PageId.Sessions, seconds: 30)));
+        list.Add(new("sessions-rename", 1280, 860, "セッション: 記録中のセッションの名前を変えている", () => HPage(PageId.Sessions,
+            after: (_, shell) => PageOf<SessionsPage>(shell)?.BeginActiveRename())));
+        list.Add(new("sessions-stopped", 1280, 860, "セッション: 記録していない(名前を付けて始める欄)・保存した2つ", () => HPage(PageId.Sessions, after: (host, shell) =>
+        {
+            host.Services.Sessions.Stop(SessionEndReason.Manual);
+            var page = PageOf<SessionsPage>(shell);
+            page?.OnShown(null);
+            page?.Select(host.Services.Sessions.Sessions[^1].Id);
+        })) { AllSkins = false });
         list.Add(new("sessions-narrow", 1024, 700, "セッション: 最小の幅", () => HPage(PageId.Sessions)) { AllSkins = false });
         list.Add(new("diag-hits", 1012, 980, "診断: 当たり3つ(条件2つのカードを含む)・バッテリーの帯・VRAM の注意", () => Framed(DiagnosisOf(
             Counts(samples: 200, gpuHigh: 0, gpuLow: 150, cpuHigh: 140, cpuLow: 20, vram: null, memory: 60, hot: 40, battery: 50)))));
@@ -90,6 +106,23 @@ public static partial class Scenes
         {
             Enabled = true, Sensor = "/lpc/nct0000/temperature/9", Comparison = Comparison.GreaterOrEqual, Threshold = 60, Clear = 55, SustainSeconds = 30,
         });
+    }
+
+    /// <summary>作り物の環境の発報の履歴に、それより前の日の記録を count 件足す(一覧の長さと並びを見るため)。</summary>
+    private static void AddFakeHistory(DemoHost host, int count)
+    {
+        var key = host.Services.Catalog.Resolve(RigSight.Core.Catalog.RoleIds.CpuTemperature) ?? default;
+        for (var i = 0; i < count; i++)
+        {
+            var value = 90 + i % 7 * 0.6;
+            host.Services.AlertHistory.Add(new RigSight.Core.Alerts.AlertFiring(Guid.Empty, key, "CPU Package", value, i % 3 != 0, "", "")
+            {
+                AtUtc = DemoHost.Origin.AddHours(-6 * (i + 1)),
+                Comparison = Comparison.GreaterOrEqual,
+                Threshold = 90,
+                Kind = RigSight.Core.Model.SensorKind.Temperature,
+            });
+        }
     }
 
     /// <summary>設定の保存を失敗させる: 一時ファイルの名前にフォルダを置いて書けなくする。</summary>

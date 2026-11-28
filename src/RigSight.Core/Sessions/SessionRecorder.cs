@@ -1,7 +1,8 @@
 // セッションの開始・終了・12 時間の上限と、取得ごとの値の最小・最大・平均と診断の計数を持ち、sessions.json に保存する。
 // 取得スレッド(OnSample)と画面のスレッド(Start・Stop・一覧)の両方から呼ばれるので、中身は1つの錠で守り、外へは不変の写しを出す。
-// 5 分未満で終わった自動のセッションは、終わり方に関係なく保存しない(FR-90)。
+// 5 分未満で終わった自動のセッションは、終わり方に関係なく保存しない(FR-90)。記録中は session-active.json の印を置き、次の起動で異常終了を知る(E-34)。
 using System.Globalization;
+using System.Text.Json;
 using RigSight.Core.Catalog;
 using RigSight.Core.Infra;
 using RigSight.Core.Model;
@@ -30,9 +31,14 @@ public sealed record SessionRecord
     public DiagCounts DiagCounts { get; init; } = DiagCounts.Empty;
     /// <summary>当たった判定。取得が 60 回未満なら null。</summary>
     public IReadOnlyList<DiagnosisRule>? Diagnosis { get; init; }
+    /// <summary>FPS の対象だったプロセスの名前(いちばん長く対象だった物)。測っていなければ null。FPS の値は Values の Fps.*。</summary>
+    public string? FpsProcess { get; init; }
 }
 
 public sealed record ActiveSession(Guid Id, string Name, bool IsAuto, DateTime StartedAtUtc);
+
+/// <summary>記録中の印(session-active.json)の中身。</summary>
+public sealed record SessionMark(string Name, DateTime StartedAtUtc);
 
 /// <param name="Saved">保存した記録。5 分未満の自動のセッションは null。</param>
 public sealed record SessionEnded(ActiveSession Session, SessionEndReason Reason, SessionRecord? Saved);
@@ -69,10 +75,18 @@ public sealed class SessionRecorder
         BrokenRenamedTo = loaded.BrokenRenamedTo;
         _sessions = loaded.Value;
         _sessionsView = [.. _sessions];
+        Abandoned = ReadLeftoverMark();
     }
 
     /// <summary>読み込みで壊れていたファイルの改名先(トレイで1回知らせる)。</summary>
     public string? BrokenRenamedTo { get; }
+
+    /// <summary>前回、記録中のまま保存されずに終わったセッション(起動の時に印が残っていた)。無ければ null。</summary>
+    public SessionMark? Abandoned { get; }
+
+    /// <summary>applog とトレイの通知の文。</summary>
+    public static string AbandonedText(SessionMark mark) =>
+        $"前回、記録中のセッション「{mark.Name}」(開始 {mark.StartedAtUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture)})が保存されずに終わりました";
 
     /// <summary>保存したセッション(古い順)。</summary>
     public IReadOnlyList<SessionRecord> Sessions => _sessionsView;
@@ -86,7 +100,7 @@ public sealed class SessionRecorder
     public event Action<SessionEnded>? Ended;
 
     public static bool IsValidName(string name) =>
-        name.Length is >= 1 and <= MaxNameLength && !string.IsNullOrWhiteSpace(name);
+        name.Length is >= 1 and <= MaxNameLength && !string.IsNullOrWhiteSpace(name) && !name.Any(char.IsControl);
 
     public static string DefaultName(DateTime startedUtc, bool isAuto)
     {
@@ -119,6 +133,7 @@ public sealed class SessionRecorder
             var info = new ActiveSession(Guid.NewGuid(), string.IsNullOrWhiteSpace(name) ? DefaultName(now, isAuto) : name, isAuto, now);
             _running = new Running(info);
             _active = info;
+            WriteMark(info);
             _log.Information("セッションを始めました: {Name}", info.Name);
         }
         Raise(ended);
@@ -142,7 +157,8 @@ public sealed class SessionRecorder
     }
 
     /// <summary>取得スレッドから。開始から 12 時間(batch.UtcAt で判定)たっていたら、その取得は入れずに終える。</summary>
-    public void OnSample(SampleBatch batch, ISensorDirectory directory, PowerLine power, bool alertHot)
+    /// <param name="fpsTarget">今の FPS の対象のプロセスの名前(測っていなければ null)。</param>
+    public void OnSample(SampleBatch batch, ISensorDirectory directory, PowerLine power, bool alertHot, string? fpsTarget = null)
     {
         SessionEnded? ended = null;
         lock (_gate)
@@ -157,10 +173,40 @@ public sealed class SessionRecorder
             }
             else
             {
-                r.Add(batch, directory, power, alertHot);
+                r.Add(batch, directory, power, alertHot, fpsTarget);
             }
         }
         Raise(ended);
+    }
+
+    /// <summary>
+    /// 名前を変える(記録中のセッションも、保存したセッションも)。名前が 1〜30 文字でなければ ArgumentException。
+    /// 見つからなければ false。
+    /// </summary>
+    public bool Rename(Guid id, string name)
+    {
+        if (!IsValidName(name))
+        {
+            throw new ArgumentException($"名前は 1〜{MaxNameLength} 文字です", nameof(name));
+        }
+        lock (_gate)
+        {
+            if (_running is { } r && r.Info.Id == id)
+            {
+                r.Info = r.Info with { Name = name };
+                _active = r.Info;
+                WriteMark(r.Info);
+                return true;
+            }
+            var i = _sessions.FindIndex(s => s.Id == id);
+            if (i < 0)
+            {
+                return false;
+            }
+            _sessions[i] = _sessions[i] with { Name = name };
+            SaveLocked();
+            return true;
+        }
     }
 
     public bool Delete(Guid id)
@@ -181,6 +227,7 @@ public sealed class SessionRecorder
         var r = _running!;
         _running = null;
         _active = null;
+        DeleteMark();
         SessionRecord? saved = null;
         if (r.Info.IsAuto && endedUtc - r.Info.StartedAtUtc < MinAutoDuration)
         {
@@ -214,6 +261,62 @@ public sealed class SessionRecorder
             // メモリ上の一覧は残すので、次の保存でまとめて書かれる
             _log.Error(ex, "sessions.json を保存できませんでした");
         }
+    }
+
+    // ---- 記録中の印(自分で作るファイルなので、終わったら消す) ----
+
+    private void WriteMark(ActiveSession info)
+    {
+        try
+        {
+            JsonFile.SaveAtomic(_paths.ActiveSessionFile, new SessionMark(info.Name, info.StartedAtUtc));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.Warning(ex, "記録中の印を書けませんでした");
+        }
+    }
+
+    private void DeleteMark()
+    {
+        try
+        {
+            File.Delete(_paths.ActiveSessionFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.Warning(ex, "記録中の印を消せませんでした");
+        }
+    }
+
+    /// <summary>起動の時: 印が残っていれば前回は記録中のまま終わった。applog に書いて印を消す。</summary>
+    private SessionMark? ReadLeftoverMark()
+    {
+        var path = _paths.ActiveSessionFile;
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+        SessionMark? mark = null;
+        try
+        {
+            mark = JsonSerializer.Deserialize<SessionMark>(File.ReadAllText(path), JsonFile.Options);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            _log.Warning(ex, "記録中の印を読めませんでした");
+        }
+        if (mark is { Name: not null })
+        {
+            _log.Warning("{Text}", AbandonedText(mark));
+        }
+        else
+        {
+            mark = null;
+            _log.Warning("前回、記録中のセッションが保存されずに終わりました(印の中身は読めませんでした)");
+        }
+        DeleteMark();
+        return mark;
     }
 
     private void Raise(SessionEnded? ended)
@@ -251,15 +354,20 @@ public sealed class SessionRecorder
 
     private sealed class Running(ActiveSession info)
     {
-        public ActiveSession Info { get; } = info;
+        public ActiveSession Info { get; set; } = info;
         private readonly Dictionary<string, Acc> _values = new(StringComparer.Ordinal);
         // 鍵は HardwareIdentifier。再スキャンで構成が変われば別の GPU として数える(E-45)。並びは最初に見た順
         private readonly Dictionary<string, GpuAcc> _gpus = new(StringComparer.Ordinal);
         private readonly List<string> _gpuOrder = [];
+        private readonly Dictionary<string, int> _fpsTargets = new(StringComparer.OrdinalIgnoreCase);
         private DiagCounts _counts = DiagCounts.Empty;
 
-        public void Add(SampleBatch batch, ISensorDirectory directory, PowerLine power, bool alertHot)
+        public void Add(SampleBatch batch, ISensorDirectory directory, PowerLine power, bool alertHot, string? fpsTarget)
         {
+            if (fpsTarget is not null)
+            {
+                _fpsTargets[fpsTarget] = _fpsTargets.GetValueOrDefault(fpsTarget) + 1;
+            }
             foreach (var role in Roles.All.Where(r => !r.IsList))
             {
                 if (directory.Representative(role.Id) is { } key && batch.Values.GetValueOrDefault(key) is { } v)
@@ -336,6 +444,7 @@ public sealed class SessionRecorder
                 Gpu = chosen is null ? null : new SessionGpu(chosen, _gpus[chosen].Name),
                 DiagCounts = counts,
                 Diagnosis = diagnosis.TooShort ? null : diagnosis.HitRules,
+                FpsProcess = _fpsTargets.Count == 0 ? null : _fpsTargets.MaxBy(t => t.Value).Key,
             };
         }
     }

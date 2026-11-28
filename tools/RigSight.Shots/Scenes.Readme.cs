@@ -13,9 +13,8 @@ public static partial class Scenes
 {
     private static void AddReadme(List<Scene> list)
     {
-        list.Add(new("topology", 1280, 860, "構成図(マザーボードを頂点にした組織図)", () => Page(PageId.Topology)));
-        list.Add(new("topology-narrow", 1024, 700, "構成図(最小の大きさ)", () => Page(PageId.Topology)) { AllSkins = false });
-        list.Add(new("topology-laptop", 1280, 860, "構成図(マザーボードのセンサーが無い PC)", () => Page(PageId.Topology, withMotherboard: false)) { AllSkins = false });
+        // 構成図の場面は Scenes.Topology.cs(担当 P2)
+        AddTopology(list);
         list.Add(new("readme-mini-overlay", 960, 540, "README 用: 小窓とオーバーレイ(壁紙に見立てた地の上)", MiniAndOverlay) { Transparent = true, AllSkins = false });
     }
 

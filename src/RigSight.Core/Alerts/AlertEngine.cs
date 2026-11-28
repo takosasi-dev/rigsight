@@ -13,7 +13,15 @@ public enum AlertState { Normal, Pending, Firing, NoValue, SensorMissing, Disabl
 public sealed record AlertRuleStatus(Guid RuleId, AlertState State, DateTime? LastFiredUtc);
 
 /// <summary>その取得で発報中に移ったルール。Notify が false なら cooldown の内で、通知しない。</summary>
-public sealed record AlertFiring(Guid RuleId, SensorKey Key, string DisplayName, double Value, bool Notify, string Title, string Body);
+public sealed record AlertFiring(Guid RuleId, SensorKey Key, string DisplayName, double Value, bool Notify, string Title, string Body)
+{
+    /// <summary>発報した取得の時刻(UTC)。</summary>
+    public DateTime AtUtc { get; init; }
+    public Comparison Comparison { get; init; }
+    public double Threshold { get; init; }
+    /// <summary>センサーの種類(単位と桁に使う)。分からなければ null。</summary>
+    public SensorKind? Kind { get; init; }
+}
 
 public enum AlertLevel { None, Amber, Red }
 
@@ -230,7 +238,13 @@ public sealed class AlertEngine
         }
         var name = _directory?.DisplayName(key) ?? key.Identifier;
         firings.Add(new AlertFiring(st.Id, key, name, v, notify, AlertText.Title,
-            AlertText.Body(name, st.Comparison, st.Threshold, st.SustainSeconds, v, st.Kind)));
+            AlertText.Body(name, st.Comparison, st.Threshold, st.SustainSeconds, v, st.Kind))
+        {
+            AtUtc = at,
+            Comparison = st.Comparison,
+            Threshold = st.Threshold,
+            Kind = st.Kind,
+        });
     }
 
     private void Publish()

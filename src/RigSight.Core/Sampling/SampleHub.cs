@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using RigSight.Core.Catalog;
+using RigSight.Core.Fps;
 using RigSight.Core.Model;
 using RigSight.Core.Settings;
 using Serilog;
@@ -31,6 +32,8 @@ public sealed class SampleHub : IDisposable
     private readonly Queue<double> _durations = new(HealthWindow + 1);
     private readonly CancellationTokenSource _cts = new();
     private Synthesizer _synthesizer = new([]);
+    private FpsMeter? _fps;
+    private bool _fpsShown;
     private Thread? _thread;
     private PeriodicTimer? _timer;
     private volatile int _intervalMs;
@@ -81,6 +84,15 @@ public sealed class SampleHub : IDisposable
         }
         _thread = new Thread(Run) { IsBackground = true, Name = "RigSight.Sampling" };
         _thread.Start();
+    }
+
+    /// <summary>FPS の計測をつなぐ(Start の前に1回)。オン・オフが変わったら、次の取得で一覧だけ作り直す(LHM の再スキャンはしない)。</summary>
+    public void AttachFps(FpsMeter meter)
+    {
+        lock (_gate)
+        {
+            _fps = meter;
+        }
     }
 
     /// <summary>次の取得から新しい間隔にする(リングバッファの作り直しは呼び側)。</summary>
@@ -187,9 +199,15 @@ public sealed class SampleHub : IDisposable
                 RebuildSensors();
                 rescanned = true;
             }
+            else if (_fps is { } fps && fps.Enabled != _fpsShown)
+            {
+                RebuildSensors();
+                rescanned = true;
+            }
             var started = Stopwatch.GetTimestamp();
             var raw = _source.Read(_clock.UtcNow);
             var elapsed = elapsedMsOverride ?? Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            _fps?.Collect(raw.UtcAt);
             if (TryConsumeSkip())
             {
                 batch = null;
@@ -203,6 +221,10 @@ public sealed class SampleHub : IDisposable
                     values[key] = value is { } v && double.IsFinite(v) ? v : null;
                 }
                 _synthesizer.AddTo(values);
+                if (_fpsShown)
+                {
+                    _fps!.AddTo(values);
+                }
                 batch = new SampleBatch(raw.UtcAt, values);
                 _latest = batch;
                 changed = RecordDuration(elapsed);
@@ -273,7 +295,8 @@ public sealed class SampleHub : IDisposable
     {
         var real = _source.Sensors.ToArray();
         _synthesizer = new Synthesizer(real);
-        _sensors = [.. real, .. _synthesizer.Sensors];
+        _fpsShown = _fps is { Enabled: true };
+        _sensors = [.. real, .. _synthesizer.Sensors, .. _fpsShown ? _fps!.Sensors : []];
     }
 
     private void RaiseSensorsChanged()

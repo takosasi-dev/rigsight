@@ -1,5 +1,5 @@
 // GPU のハードウェアごとに、使用率(Load の GPU Core)と VRAM の使用率(GPU Memory Used ÷ GPU Memory Total)を拾う。
-// 代表センサーの Gpu.* は主の GPU だけなので使わず、名前と種類で台ごとに引く(INTERFACES 3 の担当 D)。
+// 代表センサーの Gpu.* は主の GPU だけなので使わず、名前と種類で台ごとに引く。
 using RigSight.Core.Catalog;
 using RigSight.Core.Model;
 

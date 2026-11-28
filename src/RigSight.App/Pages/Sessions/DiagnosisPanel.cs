@@ -46,6 +46,10 @@ internal static class DiagnosisPanel
         titles.Children.Add(Spaced(Ui.Caption(
             $"「{record.Name}」 {Ui.LocalDateTime(record.StartedAtUtc)}〜{end}({Ui.Duration(span)}) ・ 取得 {record.DiagCounts.Samples.ToString(Ui.Inv)} 回"), 4));
         titles.Children.Add(Spaced(Ui.Caption("判定に使った GPU: " + (record.Gpu?.Name ?? ValueFormat.NoValue)), 2));
+        if (SessionText.Fps(record) is { } fps)
+        {
+            titles.Children.Add(Ui.Id(Spaced(Ui.Caption(fps), 2), "Diag.Fps"));
+        }
         header.Children.Add(titles);
         panel.Children.Add(header);
 

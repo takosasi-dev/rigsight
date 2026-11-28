@@ -63,6 +63,68 @@ public static partial class Scenes
             () => ManualDashboard(new FailingSource(new DemoSensorSource(DemoHost.Origin), Enum.GetValues<DeviceKind>(), FailReason), start: true)) { AllSkins = false });
         list.Add(new Scene("dashboard-loading", 1280, 860, "ダッシュボード(センサーの読み込み前)",
             () => ManualDashboard(new DemoSensorSource(DemoHost.Origin), start: false)) { AllSkins = false });
+        list.Add(new Scene("dashboard-full", 1280, 2000, "ダッシュボード(上限の 12 枚。自由なカードに値の無いセンサーと長い題を入れた)",
+            () => Page(PageId.Dashboard, configure: AddTwelve)) { AllSkins = false });
+        list.Add(new Scene("dashboard-edit-long", 1280, 860, "ダッシュボードの編集(値の多い自由なカードを選んだ。右のパネルが長い)",
+            () => Page(PageId.Dashboard, configure: AddTwelve, after: (_, shell) =>
+            {
+                var page = DashboardOf(shell);
+                page.EnterEdit();
+                page.SelectCard(ManyId);
+            })) { AllSkins = false });
+        list.Add(new Scene("dashboard-edit-filter", 1280, 860, "ダッシュボードの編集(右のパネルの値を「core #1」で絞った)",
+            () => Page(PageId.Dashboard, configure: AddTwelve, after: (_, shell) =>
+            {
+                var page = DashboardOf(shell);
+                page.EnterEdit();
+                page.SelectCard(ManyId);
+                page.FilterPanel("core #1");
+            })) { AllSkins = false });
+    }
+
+    private const string ManyId = "custom-00000000-0000-0000-0000-0000000000a2";
+
+    /// <summary>カードを上限の 12 枚にする(初期の5枚・重いプロセス・電力量の目安・自由なカード5枚)。</summary>
+    private static void AddTwelve(AppSettings s)
+    {
+        AddExtras(s);
+        var cards = s.Dashboard.Cards;
+        cards.Add(new DashboardCard
+        {
+            Id = ManyId,
+            Kind = CardKind.Custom,
+            Title = "CPU と GPU の電力とクロック",
+            Form = CardForm.Number,
+            Big = [RoleIds.CpuPower, RoleIds.GpuPower],
+            Small = [RoleIds.CpuClock, RoleIds.GpuVramUsed, RoleIds.GpuHotSpot, RoleIds.CpuLoad, RoleIds.GpuLoad, RoleIds.MemoryLoad],
+        });
+        cards.Add(new DashboardCard
+        {
+            Id = SettingsDefaults.NewCardId(),
+            Kind = CardKind.Custom,
+            Title = "値の無いセンサー",
+            Form = CardForm.Number,
+            Big = [RoleIds.CpuTemperature, "/lpc/nct0000/temperature/3"],
+            Small = ["/lpc/nct0000/temperature/3"],
+        });
+        cards.Add(new DashboardCard
+        {
+            Id = SettingsDefaults.NewCardId(),
+            Kind = CardKind.Custom,
+            Title = "Fans",
+            Form = CardForm.Number,
+            Big = [RoleIds.MotherboardFans],
+        });
+        cards.Add(new DashboardCard
+        {
+            Id = SettingsDefaults.NewCardId(),
+            Kind = CardKind.Custom,
+            Title = "GPU だけ",
+            Form = CardForm.Graph,
+            Big = [RoleIds.GpuTemperature],
+            Series = [RoleIds.GpuTemperature, RoleIds.GpuLoad],
+            RangeSeconds = 600,
+        });
     }
 
     /// <summary>撮っているスキンを設定にも入れる(自前で組む環境だけ。DemoHost の場面は道具が入れる)。</summary>

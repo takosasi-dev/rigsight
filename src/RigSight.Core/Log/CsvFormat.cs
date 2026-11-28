@@ -31,6 +31,8 @@ internal static partial class CsvFormat
         SensorKind.Throughput => "B/s",
         SensorKind.Frequency => "Hz",
         SensorKind.TimeSpan => "s",
+        SensorKind.FrameRate => "fps",
+        SensorKind.FrameTime => "ms",
         _ => "",
     };
 

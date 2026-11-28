@@ -44,6 +44,8 @@ public sealed class AppSettings
     public AutoSessionSettings AutoSession { get; set; } = new();
     public IdleAlertSettings IdleAlert { get; set; } = new();
     public DashboardSettings Dashboard { get; set; } = new();
+    public FpsSettings Fps { get; set; } = new();
+    public UpdateSettings Update { get; set; } = new();
     public List<string> HiddenSensors { get; set; } = [];
     public FirstRunFlags Flags { get; set; } = new();
 
@@ -240,6 +242,24 @@ public sealed class GaugeRange
 {
     public double Min { get; set; }
     public double Max { get; set; }
+}
+
+/// <summary>FPS の計測(仕様書には無い追加機能)。既定はオフ。</summary>
+public sealed class FpsSettings
+{
+    public const int MaxExcluded = 32;
+    public bool Enabled { get; set; }
+    /// <summary>対象にしないプロセスの名前(exe の名前。大文字小文字は区別しない)。</summary>
+    public List<string> ExcludedProcesses { get; set; } = [];
+}
+
+/// <summary>新しい版の確認(仕様書には無い追加機能)。既定はオフで、オンのときだけ通信する。</summary>
+public sealed class UpdateSettings
+{
+    public bool CheckDaily { get; set; }
+    public DateTime? LastCheckedUtc { get; set; }
+    /// <summary>もう知らせた版(同じ版を何度も通知しない)。</summary>
+    public string? NotifiedVersion { get; set; }
 }
 
 /// <summary>仕様書の例には無いが、「初回だけ」の動作を覚えるために要る印。</summary>

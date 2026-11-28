@@ -13,7 +13,8 @@ namespace RigSight.App.Pages.Settings;
 public sealed class MiniSettingsView : UserControl
 {
     private readonly AppServices _services;
-    private readonly StackPanel _root = new() { MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };
+    // 右の 8 は流れる時のスクロールバーの分
+    private readonly StackPanel _root = new() { MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 8, 0) };
     private readonly TextBlock _error = SettingsUi.Error();
     private readonly System.Windows.Threading.DispatcherTimer _saveSoon = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private bool _committing;
@@ -22,7 +23,14 @@ public sealed class MiniSettingsView : UserControl
     {
         _services = services;
         AutomationProperties.SetAutomationId(this, "Settings.Mini");
-        Content = _root;
+        // センサーが 8 個で文字が大きいと窓の高さに収まらないので、ほかの分類と同じく中身を流す
+        Content = new ScrollViewer
+        {
+            Content = _root,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+        };
         _saveSoon.Tick += (_, _) => Save(rebuild: false);
         Build();
         Loaded += (_, _) =>
