@@ -4,7 +4,7 @@ using RigSight.Core.Model;
 
 namespace RigSight.App.Shell;
 
-public enum PageId { Dashboard, Cpu, Gpu, Motherboard, Memory, Storage, History, Alerts, Sessions, Settings }
+public enum PageId { Dashboard, Topology, Cpu, Gpu, Motherboard, Memory, Storage, History, Alerts, Sessions, Settings }
 
 /// <summary>ページ(UserControl)が実装する。メインウィンドウが呼ぶ。</summary>
 public interface IPage
@@ -34,6 +34,7 @@ public static class PageInfo
     public static string Title(PageId id) => id switch
     {
         PageId.Dashboard => "ダッシュボード",
+        PageId.Topology => "構成図",
         PageId.Cpu => "CPU",
         PageId.Gpu => "GPU",
         PageId.Motherboard => "マザーボード",

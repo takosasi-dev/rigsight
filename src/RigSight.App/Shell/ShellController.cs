@@ -117,6 +117,7 @@ public sealed class ShellController
     private FrameworkElement CreatePage(PageId id) => id switch
     {
         PageId.Dashboard => new DashboardPage(_services, Window),
+        PageId.Topology => new TopologyPage(_services, Window),
         PageId.History => new HistoryPage(_services, Window),
         PageId.Alerts => new AlertsPage(_services, Window),
         PageId.Sessions => new SessionsPage(_services, Window),

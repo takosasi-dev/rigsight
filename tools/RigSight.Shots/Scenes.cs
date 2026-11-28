@@ -35,7 +35,7 @@ public static partial class Scenes
         AddSettings(list);
         AddOverlay(list);
         AddReadme(list);
-        foreach (var page in new[] { PageId.Dashboard, PageId.Cpu, PageId.Gpu, PageId.Memory, PageId.Storage, PageId.Motherboard })
+        foreach (var page in new[] { PageId.Dashboard, PageId.Topology, PageId.Cpu, PageId.Gpu, PageId.Memory, PageId.Storage, PageId.Motherboard })
         {
             list.Add(new Scene("real-" + page.ToString().ToLowerInvariant(), 1280, 860, "この PC の実物のセンサーで開いた画面(確認用。管理者でなくても読める範囲)", () => RealPage(page)) { AllSkins = false, RealSensors = true });
         }

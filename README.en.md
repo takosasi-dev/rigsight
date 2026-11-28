@@ -6,13 +6,14 @@
 
 RigSight is a resident Windows app that shows the state of your PC's CPU, GPU, motherboard, memory and storage with live graphs. It only reads sensor values. It never changes hardware settings such as fans, clocks or voltages.
 
-> This is a pre-release (v0.1.0) under development. Parts of it have not yet been checked on the author's PCs. See "Status" below for what has and has not been verified.
+> This is a pre-release under development. Parts of it have not yet been checked on the author's PCs. See "Status" below for what has and has not been verified.
 
 ![Dashboard (dark)](docs/images/dashboard-dark.png)
 
 ## Features
 
 - **Dashboard and detail pages**: key values for five categories, with graphs of the last 60 seconds to 10 minutes. Each category lists every sensor with current, minimum, maximum and average values, plus specifications such as model, driver and BIOS versions
+- **Topology view**: an org-chart style diagram with the motherboard at the top and the CPU, GPUs, memory slots and drives below it. Each box shows the model and live values, and clicking a box opens that category's detail page
 - **10 skins**: Fluent, Gaming, Cockpit, Minimal, Aviation analog, Glass cockpit, High contrast, Nixie tube, HUD and Retro terminal. Switches to High contrast automatically when Windows high contrast is on
 - **Customizable layout**: choose card order, whether a card shows a graph, and which values it shows
 - **Logging and history**: records to CSV (opens in Excel) and graphs up to 7 days back. Add markers, or draw a temperature-versus-fan scatter plot
@@ -21,6 +22,7 @@ RigSight is a resident Windows app that shows the state of your PC's CPU, GPU, m
 - **Sessions and bottleneck diagnosis**: record one gaming session and see whether the GPU or the CPU was the limit, and whether VRAM or heat was a problem, based on the share of time each condition held
 - **More**: top processes, a sampling interval that follows a laptop's power source, an energy estimate, notices when the hardware configuration changes, storage write history, and image export of graphs
 
+![Topology view](docs/images/topology.png)
 ![CPU detail page](docs/images/detail-cpu.png)
 ![History](docs/images/history.png)
 ![Dashboard (light)](docs/images/dashboard-light.png)
@@ -69,7 +71,7 @@ PawnIO is a kernel driver. Decide whether to install it with the anti-cheat of t
 The released exe is not code-signed, so Windows SmartScreen may show "Windows protected your PC" the first time you run it. To check that the zip you downloaded is the one that was published, compute its SHA-256 in PowerShell and compare it with the `.sha256` file attached to the release.
 
 ```powershell
-Get-FileHash .\RigSight-v0.1.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\RigSight-v0.2.0-win-x64.zip -Algorithm SHA256
 ```
 
 ## Install and run
@@ -106,7 +108,7 @@ The energy figure is an estimate that adds up the CPU and GPU power sensors. It 
 
 ## Status
 
-The change history is in [CHANGELOG.md](CHANGELOG.md). As of v0.1.0, this is what has been verified.
+The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version (v0.2.0), this is what has been verified.
 
 | Area | State |
 |---|---|
