@@ -11,6 +11,27 @@ public sealed record RoleDefinition(
     string Id, DeviceKind Device, SensorKind Kind, string Label,
     IReadOnlyList<string> Candidates, bool Synthetic = false, bool IsList = false);
 
+/// <summary>ストレージのセンサーの名前(実機で確かめた物)。SATA は Temperature・NVMe は Composite Temperature、寿命は Life。</summary>
+public static class StorageNames
+{
+    public static readonly string[] Temperature = ["Temperature", "Composite Temperature"];
+    public static readonly string[] Life = ["Remaining Life", "Life"];
+
+    /// <summary>候補の名前の順に探し、最初に当たったセンサー。</summary>
+    public static SensorInfo? Find(IEnumerable<SensorInfo> sensors, string[] names, SensorKind? kind = null)
+    {
+        var list = sensors as IReadOnlyList<SensorInfo> ?? [.. sensors];
+        foreach (var name in names)
+        {
+            if (list.FirstOrDefault(s => s.LhmName == name && (kind is null || s.Kind == kind)) is { } hit)
+            {
+                return hit;
+            }
+        }
+        return null;
+    }
+}
+
 public static class Roles
 {
     public static IReadOnlyList<RoleDefinition> All { get; } =

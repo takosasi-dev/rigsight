@@ -16,8 +16,13 @@ public sealed class LhmSensorSource : ISensorSource
         public DeviceKind Device { get; } = device;
         public List<(SensorKey Key, ISensor Sensor)> Sensors { get; } = sensors;
         public int Failures { get; set; }
+        /// <summary>最後に Update を呼んだ時刻(間を空けて読む区分だけが使う)。</summary>
+        public DateTime? UpdatedAt { get; set; }
         public bool Stopped => Failures >= MaxConsecutiveFailures;
     }
+
+    /// <summary>ストレージを読み直す間隔。</summary>
+    public static readonly TimeSpan StorageUpdateInterval = TimeSpan.FromSeconds(10);
 
     private readonly ILogger _log;
     private readonly Lock _gate = new();
@@ -144,7 +149,15 @@ public sealed class LhmSensorSource : ISensorSource
             var values = new Dictionary<SensorKey, double?>(_sensors.Count);
             foreach (var entry in _hardware)
             {
-                ReadEntry(entry, values);
+                // ストレージの読み取りは重い(実機: 4 台で 1 回 370 ms)。値はゆっくりしか変わらないので、間を空けて読み、あいだは前の値を出す
+                // ponytail: 間は固定の 10 秒。読み書きの速さを細かく見たくなったら、設定にするか速さだけ別に読む
+                var skip = entry.Device == DeviceKind.Storage && entry.UpdatedAt is { } at
+                    && utcNow >= at && utcNow - at < StorageUpdateInterval;
+                if (!skip)
+                {
+                    entry.UpdatedAt = utcNow;
+                }
+                ReadEntry(entry, values, update: !skip);
             }
             return new SampleBatch(utcNow, values);
         }
@@ -163,10 +176,10 @@ public sealed class LhmSensorSource : ISensorSource
         }
     }
 
-    private void ReadEntry(HardwareEntry entry, Dictionary<SensorKey, double?> values)
+    private void ReadEntry(HardwareEntry entry, Dictionary<SensorKey, double?> values, bool update = true)
     {
-        var ok = false;
-        if (!entry.Stopped)
+        var ok = !update && !entry.Stopped && entry.Failures == 0;
+        if (update && !entry.Stopped)
         {
             try
             {

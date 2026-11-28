@@ -157,7 +157,7 @@ internal static class TopologyModel
         {
             return values;
         }
-        if (Sensor(catalog, hardwareId, "Temperature", SensorKind.Temperature) is { } temp)
+        if (StorageNames.Find(catalog.Sensors.Where(s => s.HardwareIdentifier == hardwareId), StorageNames.Temperature, SensorKind.Temperature) is { } temp)
         {
             values.Add(new TopoValue("温度", temp.Key.Identifier, SensorKind.Temperature));
         }

@@ -92,11 +92,11 @@ public sealed class SensorCatalog : ISensorDirectory
         .. Units(DeviceKind.Storage).Select(u =>
         {
             var mine = Sensors.Where(s => s.HardwareIdentifier == u.HardwareIdentifier && !s.Key.IsSynthetic).ToList();
-            double? Value(string name, SensorKind? kind = null) =>
-                mine.FirstOrDefault(s => s.LhmName == name && (kind is null || s.Kind == kind)) is { } hit
+            double? Value(string[] names, SensorKind? kind = null) =>
+                StorageNames.Find(mine, names, kind) is { } hit
                 && values.GetValueOrDefault(hit.Key) is { } v && double.IsFinite(v) ? v : null;
             return new DriveRow(u.HardwareIdentifier, u.Name,
-                Value("Temperature", SensorKind.Temperature), Value("Used Space"), Value("Remaining Life"), Value("Percentage Used"));
+                Value(StorageNames.Temperature, SensorKind.Temperature), Value(["Used Space"]), Value(StorageNames.Life), Value(["Percentage Used"]));
         }),
     ];
 

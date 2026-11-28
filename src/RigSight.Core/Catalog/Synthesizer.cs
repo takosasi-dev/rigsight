@@ -11,7 +11,6 @@ public sealed class Synthesizer
 
     private static readonly HashSet<string> NotCoreLoads = new(["CPU Total", "CPU Core Max", "Core Max"], StringComparer.Ordinal);
     private const string BusSpeed = "Bus Speed";
-    private const string StorageTemperature = "Temperature";
 
     private readonly (SensorKey Key, SensorKey[] Sources, bool Max)[] _items;
 
@@ -23,9 +22,10 @@ public sealed class Synthesizer
         var coreLoads = real.Where(s => s.Device == DeviceKind.Cpu && s.Kind == SensorKind.Load && !NotCoreLoads.Contains(s.LhmName))
             .Select(s => s.Key).ToArray();
         var firstStorage = real.FirstOrDefault(s => s.Device == DeviceKind.Storage && !s.Key.IsSynthetic)?.HardwareIdentifier;
-        var storageTemp = real.Where(s => s.Device == DeviceKind.Storage && s.HardwareIdentifier == firstStorage
-                && s.Kind == SensorKind.Temperature && s.LhmName == StorageTemperature)
-            .Select(s => s.Key).Take(1).ToArray();
+        var storageTempInfo = StorageNames.Find(
+            real.Where(s => s.Device == DeviceKind.Storage && s.HardwareIdentifier == firstStorage),
+            StorageNames.Temperature, SensorKind.Temperature);
+        SensorKey[] storageTemp = storageTempInfo is null ? [] : [storageTempInfo.Key];
 
         var items = new List<(SensorKey, SensorKey[], bool)>();
         var infos = new List<SensorInfo>();

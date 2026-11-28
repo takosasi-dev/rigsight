@@ -79,7 +79,7 @@ PawnIO is a kernel driver. Decide whether to install it with the anti-cheat of t
 The released exe is not code-signed, so Windows SmartScreen may show "Windows protected your PC" the first time you run it. To check that the zip you downloaded is the one that was published, compute its SHA-256 in PowerShell and compare it with the `.sha256` file attached to the release.
 
 ```powershell
-Get-FileHash .\RigSight-v0.3.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\RigSight-v0.3.1-win-x64.zip -Algorithm SHA256
 ```
 
 ## Install and run
@@ -116,16 +116,16 @@ The energy figure is an estimate that adds up the CPU and GPU power sensors. It 
 
 ## Status
 
-The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version (v0.3.0), this is what has been verified.
+The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version (v0.3.1), this is what has been verified.
 
 | Area | State |
 |---|---|
 | Calculations, logging, alerts, diagnosis and other logic | Verified by automated tests |
 | Screen layout and look (10 skins) | Verified by rendering the screens to images with made-up sensor values |
-| Sensor reading without administrator rights | Verified on the author's desktop PC (Intel CPU + NVIDIA GPU) |
-| Sensor reading as administrator with PawnIO, CPU temperature, motherboard, storage | **Not verified.** A field whose sensor name does not match shows "未設定" (not set), and you can pick the sensor from the screen |
+| Sensor reading without administrator rights, and as administrator without PawnIO | Verified on the author's desktop PC (Intel CPU + NVIDIA GPU, NVMe and SATA drives). Without PawnIO, CPU temperature and clock and the motherboard sensors do not appear |
+| Sensor reading as administrator with PawnIO, CPU temperature, motherboard | **Not verified.** A field whose sensor name does not match shows "未設定" (not set), and you can pick the sensor from the screen |
 | Actual behavior of the tray icon, mini window, overlay, hotkeys and start at sign-in | **Not verified** |
-| FPS measurement (reading Windows event tracing as administrator). The calculation and target selection are verified by automated tests | **Not verified.** It has not yet been checked that values appear with a real game |
+| FPS measurement | Verified on the author's PC that values appear for one Direct3D game (using the probe console). The display in the app itself, and Direct3D 9, Vulkan and OpenGL games are **not verified** |
 | The app itself talking to GitHub for the update check. The decision logic is verified by automated tests and against a real GitHub response | **Not verified** |
 | Laptops, AMD CPUs, AMD and Intel GPUs | **Not verified** |
 
@@ -133,5 +133,6 @@ Known limitations:
 
 - The overlay cannot appear over exclusive fullscreen games
 - There is no indication of CPU thermal or power throttling yet
-- When read without administrator rights on the author's PC, CPU temperature and clock had no value and CPU power read 0 W (values as administrator with PawnIO are not verified)
+- On the author's PC, without PawnIO, CPU temperature and clock had no value even when running as administrator (values with PawnIO are not verified)
+- Storage sensors (temperature, read and write rates and so on) refresh every 10 seconds
 - The UI is in Japanese only
