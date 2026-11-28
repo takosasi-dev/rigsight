@@ -55,8 +55,11 @@ public sealed partial class SourceScanTests
     public void Source_ColorLiterals_OnlyInThemes()
     {
         var themes = Path.Combine(Root, "src", "RigSight.App", "Themes") + Path.DirectorySeparatorChar;
+        // ブラウザーで見る HTML は WPF のスキンを使えないので、CSS の色をその 1 ファイルにだけ書いてよい
+        var lanPage = Path.Combine(Root, "src", "RigSight.App", "Net", "LanPage.cs");
         var hits = new List<string>();
-        foreach (var path in SourceFiles().Where(p => !p.StartsWith(themes, StringComparison.OrdinalIgnoreCase)))
+        foreach (var path in SourceFiles().Where(p => !p.StartsWith(themes, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(p, lanPage, StringComparison.OrdinalIgnoreCase)))
         {
             var lines = File.ReadAllLines(path);
             for (var i = 0; i < lines.Length; i++)
@@ -68,6 +71,36 @@ public sealed partial class SourceScanTests
             }
         }
         Assert.True(hits.Count == 0, "色の値が Themes 以外にあります: " + string.Join(", ", hits.Take(20)));
+    }
+
+    [Theory]
+    [InlineData("TcpListener")]
+    [InlineData("TcpClient")]
+    public void Source_TcpTypes_OnlyInNetFolder(string word)
+    {
+        // 待ち受けとつなぐ処理は App の Net フォルダの中だけ
+        var net = Path.Combine(Root, "src", "RigSight.App", "Net") + Path.DirectorySeparatorChar;
+        var hits = SourceFiles()
+            .Where(p => !p.StartsWith(net, StringComparison.OrdinalIgnoreCase))
+            .Where(p => File.ReadAllText(p).Contains(word, StringComparison.Ordinal))
+            .Select(p => Path.GetRelativePath(Root, p))
+            .ToList();
+        Assert.True(hits.Count == 0, $"「{word}」が Net の外にあります: {string.Join(", ", hits)}");
+    }
+
+    [Theory]
+    [InlineData("IPAddress.Any")]
+    [InlineData("IPAddress.IPv6Any")]
+    public void Source_ListenOnAllAddresses_OnlyInAppHost(string word)
+    {
+        // 全部のアドレスで待ち受けるのは本番の起動だけ(撮影・試験は LAN で待ち受けない)
+        var host = Path.Combine(Root, "src", "RigSight.App", "Host", "AppHost.cs");
+        var hits = SourceFiles()
+            .Where(p => !string.Equals(p, host, StringComparison.OrdinalIgnoreCase))
+            .Where(p => File.ReadAllText(p).Contains(word, StringComparison.Ordinal))
+            .Select(p => Path.GetRelativePath(Root, p))
+            .ToList();
+        Assert.True(hits.Count == 0, $"「{word}」が AppHost の外にあります: {string.Join(", ", hits)}");
     }
 
     [Fact]

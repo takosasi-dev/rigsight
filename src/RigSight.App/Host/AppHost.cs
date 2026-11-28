@@ -98,7 +98,8 @@ public sealed class AppHost
         var env = new AppEnvironment(Paths, clock, _log, new LhmSensorSource(_log), new StaticInfoReader(_log), new SystemProcesses(),
             PowerStatusReader.Read, () => InputNative.LastInputUtc(clock.UtcNow), a => _dispatcher.BeginInvoke(a),
             Presents: new Sensors.Fps.EtwPresentFeed(_log),
-            Releases: new Net.GitHubReleaseFeed(typeof(AppHost).Assembly.GetName().Version ?? new Version(0, 0, 0)));
+            Releases: new Net.GitHubReleaseFeed(typeof(AppHost).Assembly.GetName().Version ?? new Version(0, 0, 0)),
+            LanAddress: System.Net.IPAddress.Any);
         var services = _services = new AppServices(env);
         var shell = _shell = new ShellController(services);
         var overlay = _overlay = new OverlayController(services);

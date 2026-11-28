@@ -46,6 +46,7 @@ public sealed class AppSettings
     public DashboardSettings Dashboard { get; set; } = new();
     public FpsSettings Fps { get; set; } = new();
     public UpdateSettings Update { get; set; } = new();
+    public RemoteSettings Remote { get; set; } = new();
     public List<string> HiddenSensors { get; set; } = [];
     public FirstRunFlags Flags { get; set; } = new();
 
@@ -260,6 +261,18 @@ public sealed class UpdateSettings
     public DateTime? LastCheckedUtc { get; set; }
     /// <summary>もう知らせた版(同じ版を何度も通知しない)。</summary>
     public string? NotifiedVersion { get; set; }
+}
+
+/// <summary>同じ LAN から見る画面(仕様書には無い追加機能)。既定はオフで、オンのときだけ待ち受ける。</summary>
+public sealed class RemoteSettings
+{
+    public const int DefaultPort = 28080;
+    public const int MinPort = 1024;
+    public const int MaxPort = 65535;
+    public bool Enabled { get; set; }
+    public int Port { get; set; } = DefaultPort;
+    /// <summary>URL に入れる合言葉。初めてオンにした時に作る。</summary>
+    public string? Token { get; set; }
 }
 
 /// <summary>仕様書の例には無いが、「初回だけ」の動作を覚えるために要る印。</summary>

@@ -161,6 +161,7 @@ public static class SettingsValidator
 
         NormalizeCards(s, w);
         NormalizeUpdate(s, w);
+        NormalizeRemote(s, w);
 
         s.HiddenSensors = CleanList(s.HiddenSensors);
         s.Flags ??= new();
@@ -711,6 +712,18 @@ public static class SettingsValidator
         {
             s.Update.NotifiedVersion = null;
             w.Add("update.notifiedVersion は版の形でないため捨てました");
+        }
+    }
+
+    /// <summary>同じ LAN から見る画面。ポートは範囲に寄せ、形の違う合言葉は捨てる(オンにした時に作り直す)。</summary>
+    private static void NormalizeRemote(AppSettings s, List<string> w)
+    {
+        s.Remote ??= new();
+        s.Remote.Port = Clamp(s.Remote.Port, RemoteSettings.MinPort, RemoteSettings.MaxPort, "remote.port", w);
+        if (s.Remote.Token is { } t && !Remote.RemoteToken.IsWellFormed(t))
+        {
+            s.Remote.Token = null;
+            w.Add("remote.token は形が違うため捨てました");
         }
     }
 }

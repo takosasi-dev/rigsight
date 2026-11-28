@@ -20,6 +20,7 @@ RigSight is a resident Windows app that shows the state of your PC's CPU, GPU, m
 - **Alerts**: set a threshold and a duration, and get a tray notification when it is exceeded. Past firings are kept in a history list
 - **Resident**: a tray icon that shows a value such as CPU temperature, a mini window, and an in-game overlay with detailed settings for look, units and presets
 - **FPS measurement** (off by default): without touching the game process, counts presented frames from Windows event tracing (ETW) and shows FPS, 1% low and frame time. You can add them as overlay or mini window rows, and use them in logs, history and alerts
+- **View from your phone** (off by default): see the live values in a browser on a phone or another PC on the same network (read-only)
 - **Sessions and bottleneck diagnosis**: record one gaming session and see whether the GPU or the CPU was the limit, and whether VRAM or heat was a problem, based on the share of time each condition held
 - **More**: top processes, a sampling interval that follows a laptop's power source, an energy estimate, notices when the hardware configuration changes, storage write history, and image export of graphs
 
@@ -53,9 +54,14 @@ RigSight only reads sensors. It has no feature that changes hardware settings.
 
 ## Network use
 
-By default RigSight does not use the network at all. The only network access is the one below, and it happens only when you turn it on under Settings > About, or when you press the "check now" button.
+By default RigSight does not use the network at all. There are only the two network features below, and each works only when you turn it on in Settings (the update check also runs when you press the "check now" button).
 
-- **Update check**: reads the list of published releases of this repository from `api.github.com` and tells you if a newer version exists. The only thing it sends is the app name and version (`User-Agent: RigSight/<version>`); nothing that identifies your PC or you. When enabled, it checks at most once a day. It downloads nothing and never updates itself (it only notifies)
+- **Update check**: reads the list of published releases of this repository from `api.github.com` and tells you if a newer version exists. The only thing it sends is the app name and version (`User-Agent: RigSight/<version>`); nothing that identifies your PC or you. When enabled, it checks at most once a day. It downloads nothing and never updates itself (it only notifies). It is under Settings > About
+- **View from your phone**: when enabled, this PC listens on a port (28080 by default) and serves a page of live values to browsers on the same network.
+  - It returns only sensor values and model names, never the PC name or user name. It accepts read requests (GET) only; there is no endpoint that changes settings or performs actions
+  - The URL contains a long secret token. **Anyone who knows the URL can see the values**, so do not share it. You can regenerate the token in Settings
+  - Connections from outside the local network (non-private addresses) get no answer. The traffic is not encrypted (http)
+  - The first time you enable it, Windows Firewall asks for permission. Allow "Private networks" only. RigSight never changes firewall settings itself
 
 ## About PawnIO
 
@@ -79,7 +85,7 @@ PawnIO is a kernel driver. Decide whether to install it with the anti-cheat of t
 The released exe is not code-signed, so Windows SmartScreen may show "Windows protected your PC" the first time you run it. To check that the zip you downloaded is the one that was published, compute its SHA-256 in PowerShell and compare it with the `.sha256` file attached to the release.
 
 ```powershell
-Get-FileHash .\RigSight-v0.3.2-win-x64.zip -Algorithm SHA256
+Get-FileHash .\RigSight-v0.4.0-win-x64.zip -Algorithm SHA256
 ```
 
 ## Install and run
@@ -116,7 +122,7 @@ The energy figure is an estimate that adds up the CPU and GPU power sensors. It 
 
 ## Status
 
-The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version (v0.3.2), this is what has been verified.
+The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version (v0.4.0), this is what has been verified.
 
 | Area | State |
 |---|---|
@@ -126,6 +132,7 @@ The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version
 | Sensor reading as administrator with PawnIO, CPU temperature, motherboard | **Not verified.** A field whose sensor name does not match shows "未設定" (not set), and you can pick the sensor from the screen |
 | Actual behavior of the tray icon, mini window, overlay, hotkeys and start at sign-in | **Not verified** |
 | FPS measurement | Verified on the author's PC that values appear for one Direct3D game (using the probe console). The display in the app itself, and Direct3D 9, Vulkan and OpenGL games are **not verified** |
+| View from your phone. Request handling and limits are covered by automated tests over loopback connections | **Not verified.** Display on a real phone or another PC, and how the firewall prompt appears, have not been checked yet |
 | The app itself talking to GitHub for the update check. The decision logic is verified by automated tests and against a real GitHub response | **Not verified** |
 | Laptops, AMD CPUs, AMD and Intel GPUs | **Not verified** |
 

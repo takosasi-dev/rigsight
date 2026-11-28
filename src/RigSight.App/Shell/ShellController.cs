@@ -13,7 +13,7 @@ using RigSight.Core.Sampling;
 namespace RigSight.App.Shell;
 
 /// <summary>設定のページの分類(画面設計書 7.7)。移動のときの arg に渡す。</summary>
-public enum SettingsSection { General, SamplingAndLog, Skin, TrayAndAutoStart, Hotkeys, Mini, Overlay, SessionsAndDiagnosis, Energy, ConfigChanges, About }
+public enum SettingsSection { General, SamplingAndLog, Skin, TrayAndAutoStart, Hotkeys, Mini, Overlay, SessionsAndDiagnosis, Energy, ConfigChanges, About, Remote }
 
 /// <summary>履歴のページを、この範囲で開く(セッションの「履歴のグラフで見る」)。</summary>
 public sealed record HistoryRequest(DateTime FromUtc, DateTime ToUtc);

@@ -38,7 +38,9 @@ public sealed record AppEnvironment(
     /// <summary>Present の記録の取得元(FPS)。null なら FPS の機能を出さない。</summary>
     IPresentFeed? Presents = null,
     /// <summary>公開中の版の一覧の取得元(新しい版の確認)。null なら確認の機能を出さない。</summary>
-    IReleaseFeed? Releases = null);
+    IReleaseFeed? Releases = null,
+    /// <summary>同じ LAN から見る画面で待ち受けるアドレス。null なら機能を出さない(撮影・試験は null)。</summary>
+    System.Net.IPAddress? LanAddress = null);
 
 public sealed class AppServices : IDisposable, INotifier
 {
@@ -168,6 +170,7 @@ public sealed class AppServices : IDisposable, INotifier
         Hub.Start();
         Task.Run(LoadStatic);
         StartUpdateChecks();
+        Lan?.Apply();
     }
 
     /// <summary>撮影・試験用: スレッドを使わずに開き、仕様もその場で読む。値は PumpOnce で進める。</summary>
@@ -216,6 +219,7 @@ public sealed class AppServices : IDisposable, INotifier
         }
         _disposed = true;
         StopUpdateChecks();
+        _lan?.Dispose();
         Hub.Dispose();
         _env.Presents?.Dispose(); // FPS の ETW のセッションを必ず止める
         // 記録中のセッションは「アプリの終了」として残す(E-34)
@@ -686,4 +690,23 @@ public sealed class AppServices : IDisposable, INotifier
         _updates?.Dispose();
         (_env.Releases as IDisposable)?.Dispose();
     }
+
+    // ---- 同じ LAN から見る画面----
+
+    private Net.LanService? _lan;
+
+    /// <summary>同じ LAN から見る画面。待ち受けのアドレス(AppEnvironment.LanAddress)が無ければ null で、設定の分類を出さない。UI スレッドで読む。</summary>
+    public Net.LanService? Lan => _lan ??= _env.LanAddress is { } address
+        ? new(Net.LanService.ServerStart(address, RemoteJson, Log), Net.LanService.ReadLocalAddresses, () => Settings.Remote, Commit, Log)
+        : null;
+
+    /// <summary>待ち受けの関数とアドレスの一覧を指定して作る(撮影は待ち受けない作り物を渡す)。</summary>
+    internal Net.LanService UseLan(Net.LanStart start, Func<IReadOnlyList<System.Net.IPAddress>> localAddresses)
+    {
+        _lan?.Dispose();
+        return _lan = new(start, localAddresses, () => Settings.Remote, Commit, Log);
+    }
+
+    /// <summary>今の値の写し(JSON)。接続のスレッドから呼ばれる。</summary>
+    internal string RemoteJson() => Core.Remote.RemoteSnapshot.ToJson(_catalog, Hub.Latest);
 }

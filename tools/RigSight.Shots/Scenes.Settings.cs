@@ -88,6 +88,50 @@ public static partial class Scenes
             return HPage(PageId.Settings, SettingsSection.TrayAndAutoStart);
         }) { AllSkins = false });
         AddUpdateScenes(list);
+        AddLanScenes(list);
+    }
+
+    // ---- 同じ LAN から見る画面。待ち受けは始めず、結果だけ返す作り物(アドレスと合言葉も作り物)----
+
+    private const string DemoLanToken = "ExampleTokenForScreenshots000000";
+
+    private static void AddLanScenes(List<Scene> list)
+    {
+        (string Name, string Description, int Width, int Height, bool Enabled, string? Fail)[] cases =
+        [
+            ("settings-remote-off", "設定: スマホで見る(オフ)", 1280, 860, false, null),
+            ("settings-remote-listening", "設定: スマホで見る(待ち受け中・アドレス 2 つ)", 1280, 860, true, null),
+            ("settings-remote-failed", "設定: スマホで見る(ポートが使用中で始められなかった)", 1280, 860, true, "ポート 28080 は、ほかのソフトが使っています"),
+            ("settings-remote-narrow", "設定: スマホで見る(最小の窓・待ち受け中)", 1024, 700, true, null),
+        ];
+        foreach (var (name, description, width, height, enabled, fail) in cases)
+        {
+            list.Add(new(name, width, height, description, () =>
+            {
+                SettingsPage.AutoStart = null;
+                SettingsPage.HotkeyFailures = null;
+                AboutView.Updates = null;
+                return HPage(PageId.Settings, SettingsSection.Remote, s =>
+                {
+                    s.Remote.Enabled = enabled;
+                    s.Remote.Token = DemoLanToken;
+                }, after: (host, shell) =>
+                {
+                    var lan = host.Services.UseLan((_, _) => fail is null ? (new DemoRunning(), null) : (null, fail),
+                        () => [System.Net.IPAddress.Parse("192.168.0.10"), System.Net.IPAddress.Parse("10.0.0.5")]);
+                    lan.Apply();
+                    PageOf<SettingsPage>(shell)?.OnShown(SettingsSection.Remote);
+                });
+            }) { AllSkins = false });
+        }
+    }
+
+    /// <summary>撮影用: 待ち受けている事にするだけ(何も開かない)。</summary>
+    private sealed class DemoRunning : IDisposable
+    {
+        public void Dispose()
+        {
+        }
     }
 
     // ---- 新しい版の確認。作り物の取得元だけ(本物の通信はしない)----

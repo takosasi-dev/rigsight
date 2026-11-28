@@ -25,7 +25,7 @@ public partial class SettingsPage : UserControl, IPage
         _ = navigator; // 設定の中から別のページへは移らない
         _context = new SettingsContext(services, Commit);
         InitializeComponent();
-        SettingsSections.ItemsSource = Entries;
+        SettingsSections.ItemsSource = Visible();
     }
 
     /// <summary>自動起動のタスクの窓口。null なら「この版では使えません」と出してスイッチを無効にする。</summary>
@@ -49,8 +49,12 @@ public partial class SettingsPage : UserControl, IPage
         new(SettingsSection.SessionsAndDiagnosis, "セッションと診断"),
         new(SettingsSection.Energy, "電力量"),
         new(SettingsSection.ConfigChanges, "構成の変化"),
+        new(SettingsSection.Remote, "スマホで見る"),
         new(SettingsSection.About, "このソフトについて"),
     ];
+
+    /// <summary>出す分類。「スマホで見る」は待ち受けの口がある時だけ。</summary>
+    private List<SettingsEntry> Visible() => [.. Entries.Where(e => e.Section != SettingsSection.Remote || _services.Lan is not null)];
 
     // ---- IPage ----
 
@@ -88,7 +92,13 @@ public partial class SettingsPage : UserControl, IPage
 
     private void Open(SettingsSection section)
     {
-        var entry = Entries.First(e => e.Section == section);
+        // 撮影が後から口を足すことがあるので、開くたびに出す分類を確かめる。出せない分類は「一般」へ
+        var visible = Visible();
+        if (SettingsSections.ItemsSource is not List<SettingsEntry> shown || !shown.SequenceEqual(visible))
+        {
+            SettingsSections.ItemsSource = visible;
+        }
+        var entry = visible.FirstOrDefault(e => e.Section == section) ?? visible[0];
         if (!ReferenceEquals(SettingsSections.SelectedItem, entry))
         {
             // 選択の変化から Build が呼ばれる
@@ -96,7 +106,7 @@ public partial class SettingsPage : UserControl, IPage
         }
         else
         {
-            Build(section);
+            Build(entry.Section);
         }
     }
 
@@ -124,6 +134,7 @@ public partial class SettingsPage : UserControl, IPage
             SettingsSection.SessionsAndDiagnosis => new SessionSettingsView(_context),
             SettingsSection.Energy => new EnergySettingsView(_context),
             SettingsSection.ConfigChanges => new ConfigChangesView(_context),
+            SettingsSection.Remote when _services.Lan is { } lan => new RemoteSettingsView(lan),
             _ => new AboutView(),
         };
         System.Windows.Automation.AutomationProperties.SetAutomationId(view, "Settings." + section);
