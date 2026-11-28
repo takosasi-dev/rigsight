@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+dist/
+probe-out/
+shots-out/
+.vs/
+*.user
+*.zip
+TestResults/

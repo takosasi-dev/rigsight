@@ -1,0 +1,247 @@
+<!-- ボタンの見た目: 通常・主・小・アイコン・文字・タイトルバー・切り替え(チップ)・押せるカード。 -->
+<!-- マウスを重ねた時と押した時は、文字の色を薄く重ねて明るさを変える(明るい地・暗い地のどちらでも効く)。 -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="clr-namespace:RigSight.App.Controls">
+
+  <ControlTemplate x:Key="Template.Button" TargetType="ButtonBase">
+    <Grid SnapsToDevicePixels="True">
+      <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource Radius.Control}" />
+      <Border x:Name="Hover" Background="{TemplateBinding Foreground}" Opacity="0" CornerRadius="{DynamicResource Radius.Control}" />
+      <ContentPresenter Margin="{TemplateBinding Padding}" Focusable="False" RecognizesAccessKey="True"
+                        HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Hover" Property="Opacity" Value="0.08" />
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="Hover" Property="Opacity" Value="0.16" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Opacity" Value="0.4" />
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
+  <Style TargetType="Button">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Stroke}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Border.Line}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Body}" />
+    <Setter Property="FontSize" Value="{DynamicResource Type.Body}" />
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusVisual.Control}" />
+    <Setter Property="Template" Value="{StaticResource Template.Button}" />
+  </Style>
+
+  <Style x:Key="Style.Button.Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.AccentText}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style x:Key="Style.Button.Small" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="FontSize" Value="{DynamicResource Type.Table}" />
+  </Style>
+
+  <!-- アイコンだけ(28 x 28、地なし)。中の Path の Stroke はボタンの Foreground に結ぶ -->
+  <Style x:Key="Style.Button.Icon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Transparent}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Sub}" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- 文字だけ(下線なし・Accent) -->
+  <Style x:Key="Style.Button.Link" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Transparent}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <!-- タイトルバーのボタン(幅 46・高さ 32、角丸なし) -->
+  <ControlTemplate x:Key="Template.Caption" TargetType="Button">
+    <Grid SnapsToDevicePixels="True">
+      <Border x:Name="Chrome" Background="{TemplateBinding Background}" />
+      <Border x:Name="Hover" Background="{TemplateBinding Foreground}" Opacity="0" />
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Focusable="False" />
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Hover" Property="Opacity" Value="0.08" />
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="Hover" Property="Opacity" Value="0.16" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Opacity" Value="0.4" />
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+  <Style x:Key="Style.Button.Caption" TargetType="Button">
+    <Setter Property="Width" Value="46" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Transparent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Sub}" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusVisual.Inset}" />
+    <Setter Property="Template" Value="{StaticResource Template.Caption}" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="Style.Button.CaptionClose" TargetType="Button" BasedOn="{StaticResource Style.Button.Caption}">
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Shine}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- 切り替えのボタン(暗黙): 押されている間は ChipOn / ChipOnText -->
+  <Style TargetType="ToggleButton">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Stroke}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Border.Line}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Body}" />
+    <Setter Property="FontSize" Value="{DynamicResource Type.Body}" />
+    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusVisual.Control}" />
+    <Setter Property="Template" Value="{StaticResource Template.Button}" />
+    <Style.Triggers>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Brush.ChipOn}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.ChipOn}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.ChipOnText}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- 切り替えのボタンの組の1つ(RadioButton と ToggleButton に使う)。組は Style.ChipGroup で包む -->
+  <Style x:Key="Style.Chip" TargetType="ToggleButton">
+    <Setter Property="Background" Value="{DynamicResource Brush.Transparent}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Sub}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Body}" />
+    <Setter Property="FontSize" Value="{DynamicResource Type.Table}" />
+    <Setter Property="Padding" Value="12,0" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusVisual.Control}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Grid SnapsToDevicePixels="True">
+            <!-- 組の枠の角丸から内側の余白 3 px を引いた角丸 -->
+            <Border x:Name="Chrome" Background="{TemplateBinding Background}" Tag="{DynamicResource Radius.ControlValue}"
+                    CornerRadius="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={x:Static c:SkinRadiusConverter.Instance}, ConverterParameter=-3}" />
+            <Border x:Name="Hover" Background="{DynamicResource Brush.Text}" Opacity="0" CornerRadius="{Binding CornerRadius, ElementName=Chrome}" />
+            <ContentPresenter Margin="{TemplateBinding Padding}" Focusable="False" RecognizesAccessKey="True"
+                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Hover" Property="Opacity" Value="0.08" />
+              <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Hover" Property="Opacity" Value="0.16" />
+            </Trigger>
+            <!-- 後に書いた方が勝つ: 押されている物は、マウスを重ねても ChipOnText のまま -->
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.ChipOn}" />
+              <Setter TargetName="Hover" Property="Background" Value="{DynamicResource Brush.ChipOnText}" />
+              <Setter Property="Foreground" Value="{DynamicResource Brush.ChipOnText}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.4" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Style.ChipGroup" TargetType="Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Stroke}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Border.Line}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Radius.Control}" />
+    <Setter Property="Padding" Value="3" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Transparent}" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+  </Style>
+
+  <!-- 押せるカード(全体がボタン)。見た目は Style.Card と同じで、計器盤・航空計器では内側の影を描く -->
+  <Style x:Key="Style.Card.Button" TargetType="Button">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Stroke}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Border.Card}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Body}" />
+    <Setter Property="FontSize" Value="{DynamicResource Type.Body}" />
+    <Setter Property="Padding" Value="18,16" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource FocusVisual.Card}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource Radius.Card}" SnapsToDevicePixels="True">
+            <Grid>
+              <c:InnerShadow />
+              <Border x:Name="Hover" Background="{TemplateBinding Foreground}" Opacity="0" Tag="{DynamicResource Radius.CardValue}"
+                      CornerRadius="{Binding Tag, RelativeSource={RelativeSource Self}, Converter={x:Static c:SkinRadiusConverter.Instance}, ConverterParameter=-1}" />
+              <ContentPresenter Margin="{TemplateBinding Padding}" Focusable="False" RecognizesAccessKey="True"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Hover" Property="Opacity" Value="0.04" />
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Sub}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Hover" Property="Opacity" Value="0.08" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.4" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

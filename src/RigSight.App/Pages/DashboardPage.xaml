@@ -1,0 +1,77 @@
+<!-- ダッシュボード(画面設計書 SCR-01)と、その編集モード(SCR-02)の枠。カードはコードで組む(Pages/Dashboard/)。 -->
+<UserControl x:Class="RigSight.App.Pages.DashboardPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:RigSight.App.Controls"
+             Focusable="False"
+             AutomationProperties.AutomationId="Dash.Page">
+  <Grid>
+    <!-- レトロ端末の走査線は画面の地に敷く(中身の余白の分だけ外へ広げる) -->
+    <c:Scanlines Margin="-24,-20,-24,-20" />
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <DockPanel Grid.Row="0" Margin="0,0,0,16" LastChildFill="True">
+        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
+          <Button x:Name="DashSessionButton" Content="セッションを始める" Click="OnSession" Typography.NumeralAlignment="Tabular"
+                  AutomationProperties.AutomationId="Dash.SessionButton" />
+          <Button x:Name="DashEditButton" Content="編集" Margin="8,0,0,0" Click="OnEdit"
+                  AutomationProperties.AutomationId="Dash.EditButton" />
+          <Button x:Name="EditReset" Content="既定に戻す" Click="OnReset" Visibility="Collapsed"
+                  AutomationProperties.AutomationId="Edit.Reset" />
+          <Button x:Name="EditAddCard" Content="カードを足す" Margin="8,0,0,0" Click="OnAddCard" Visibility="Collapsed"
+                  AutomationProperties.AutomationId="Edit.AddCard" />
+          <Button x:Name="EditDone" Content="完了" Margin="8,0,0,0" Click="OnDone" Visibility="Collapsed"
+                  Style="{DynamicResource Style.Button.Primary}" AutomationProperties.AutomationId="Edit.Done" />
+        </WrapPanel>
+        <TextBlock x:Name="DashTitle" Text="ダッシュボード" Style="{DynamicResource Style.Text.Title}" VerticalAlignment="Center"
+                   AutomationProperties.AutomationId="Dash.Title" />
+      </DockPanel>
+
+      <TextBlock x:Name="SaveError" Grid.Row="1" Style="{DynamicResource Style.Text.Error}" Margin="0,0,0,12" Visibility="Collapsed"
+                 AutomationProperties.AutomationId="Dash.SaveError" />
+
+      <Grid Grid.Row="2">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <ScrollViewer x:Name="CardsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                      SizeChanged="OnCardsSizeChanged">
+          <Grid x:Name="Columns">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition x:Name="LeftDef" Width="3*" />
+              <ColumnDefinition x:Name="GapDef" Width="16" />
+              <ColumnDefinition x:Name="RightDef" Width="2*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel x:Name="DashLeftColumn" AutomationProperties.AutomationId="Dash.LeftColumn" />
+            <StackPanel x:Name="DashRightColumn" Grid.Column="2" AutomationProperties.AutomationId="Dash.RightColumn" />
+          </Grid>
+        </ScrollViewer>
+
+        <Border x:Name="EditPanelHost" Grid.Column="1" Width="340" Margin="16,0,0,16" Padding="0" VerticalAlignment="Stretch"
+                Style="{DynamicResource Style.Panel}" Visibility="Collapsed" AutomationProperties.AutomationId="Edit.Panel">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <ContentControl x:Name="EditPanelContent" Margin="20" Focusable="False" />
+          </ScrollViewer>
+        </Border>
+
+        <StackPanel x:Name="AllFailedPanel" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560"
+                    Visibility="Collapsed" AutomationProperties.AutomationId="Dash.AllFailed">
+          <TextBlock x:Name="AllFailedText" Style="{DynamicResource Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" />
+          <Button x:Name="AllFailedRescan" Content="再スキャン" Margin="0,12,0,0" HorizontalAlignment="Center" Click="OnRescan"
+                  AutomationProperties.AutomationId="Dash.Rescan" />
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

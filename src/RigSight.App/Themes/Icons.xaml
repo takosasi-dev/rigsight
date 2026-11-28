@@ -1,0 +1,46 @@
+<!-- アイコンの形(24 x 24 の線画)。フォントに頼らず StreamGeometry で持つ。線の色と太さは使う側の Path で決める。 -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StreamGeometry x:Key="Icon.Dashboard">M3,3h8v8h-8z M13,3h8v5h-8z M13,10h8v11h-8z M3,13h8v8h-8z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Cpu">M7,7h10v10h-10z M9,2v3 M12,2v3 M15,2v3 M9,19v3 M12,19v3 M15,19v3 M2,9h3 M2,12h3 M2,15h3 M19,9h3 M19,12h3 M19,15h3</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Gpu">M2,7h18v10h-18z M22,5v14 M6,17v3 M10,17v3 M8,12a3,3 0 1,0 6,0a3,3 0 1,0 -6,0</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Motherboard">M3,3h18v18h-18z M7,7h6v6h-6z M17,7v6 M7,17h10</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Memory">M2,8h20v8h-20z M6,8v8 M10,8v8 M14,8v8 M18,8v8 M4,16v3 M20,16v3</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Storage">M4,6a8,3 0 1,0 16,0a8,3 0 1,0 -16,0 M4,6v12a8,3 0 0,0 16,0v-12 M4,12a8,3 0 0,0 16,0</StreamGeometry>
+  <StreamGeometry x:Key="Icon.History">M3,3v18h18 M6,15l4,-5l4,3l5,-7</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Alerts">M6,17v-6a6,6 0 0,1 12,0v6l2,2h-16z M10,21.5h4</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Sessions">M5,13a7,7 0 1,0 14,0a7,7 0 1,0 -14,0 M12,13v-4 M10,3h4 M12,3v3</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Settings">M4,6h10 M18,6h2 M16,4v4 M4,12h2 M10,12h10 M8,10v4 M4,18h10 M18,18h2 M16,16v4</StreamGeometry>
+
+  <StreamGeometry x:Key="Icon.Window.Minimize">M1,6h10</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Window.Maximize">M1.5,1.5h9v9h-9z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Window.Restore">M3.5,3.5v-2h7v7h-2 M1.5,3.5h7v7h-7z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Window.Close">M1.5,1.5l9,9 M10.5,1.5l-9,9</StreamGeometry>
+
+  <StreamGeometry x:Key="Icon.Plus">M12,5v14 M5,12h14</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Close">M6,6l12,12 M18,6l-12,12</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Up">M6,14l6,-6l6,6</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Down">M6,10l6,6l6,-6</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Copy">M9,9h11v11h-11z M5,15h-1v-11h11v1</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Pin">M9,3h6l-1,7l3,3h-10l3,-3z M12,13v8</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Pause">M8,5v14 M16,5v14</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Play">M7,5l12,7l-12,7z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Folder">M3,6h6l2,2h10v11h-18z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Image">M3,5h18v14h-18z M3,16l5,-5l4,4l3,-3l6,6 M15.5,9.5a1,1 0 1,0 2,0a1,1 0 1,0 -2,0</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Flag">M5,21v-18 M5,4h13l-3,4l3,4h-13</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Trash">M4,7h16 M9,7v-3h6v3 M6,7l1,13h10l1,-13 M10,11v6 M14,11v6</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Eye">M2,12c3,-6 17,-6 20,0c-3,6 -17,6 -20,0z M9,12a3,3 0 1,0 6,0a3,3 0 1,0 -6,0</StreamGeometry>
+  <StreamGeometry x:Key="Icon.EyeOff">M2,12c3,-6 17,-6 20,0c-3,6 -17,6 -20,0z M4,4l16,16</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Edit">M4,20h4l11,-11l-4,-4l-11,11z M13,7l4,4</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Refresh">M20,12a8,8 0 1,1 -3,-6.2 M20,4v5h-5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Warning">M12,3l10,18h-20z M12,10v5 M12,17.5v0.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Info">M3,12a9,9 0 1,0 18,0a9,9 0 1,0 -18,0 M12,11v6 M12,7.5v0.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Check">M5,12l5,5l9,-10</StreamGeometry>
+  <StreamGeometry x:Key="Icon.ChartAdd">M3,3v18h18 M6,15l4,-5l4,3 M18,5v8 M14,9h8</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Left">M14,6l-6,6l6,6</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Right">M10,6l6,6l-6,6</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Calendar">M4,6h16v14h-16z M4,10h16 M8,3v5 M16,3v5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Search">M4,10a6,6 0 1,0 12,0a6,6 0 1,0 -12,0 M14.5,14.5l5.5,5.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.More">M5,12h0.01 M12,12h0.01 M19,12h0.01</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Export">M12,3v12 M7,10l5,5l5,-5 M4,17v4h16v-4</StreamGeometry>
+</ResourceDictionary>

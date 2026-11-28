@@ -1,0 +1,15 @@
+M:LibreHardwareMonitor.Hardware.IControl.SetSoftware(System.Single);INV-1: hardware is read-only
+M:LibreHardwareMonitor.Hardware.IControl.SetDefault;INV-1: hardware is read-only
+M:System.Diagnostics.Process.GetProcessById(System.Int32);INV-12: never open other processes
+M:System.Diagnostics.Process.GetProcessById(System.Int32,System.String);INV-12: never open other processes
+M:System.Diagnostics.Process.GetProcesses;INV-12: never open other processes
+M:System.Diagnostics.Process.GetProcesses(System.String);INV-12: never open other processes
+M:System.Diagnostics.Process.GetProcessesByName(System.String);INV-12: never open other processes
+P:System.Diagnostics.Process.TotalProcessorTime;INV-12: never open other processes
+M:System.Diagnostics.Process.Kill;INV-12: never touch other processes
+M:System.Diagnostics.Process.Kill(System.Boolean);INV-12: never touch other processes
+T:System.Net.Http.HttpClient;INV-5: no network
+T:System.Net.Sockets.Socket;INV-5: no network
+T:System.Net.WebClient;INV-5: no network
+P:System.DateTime.Now;use IClock.UtcNow
+P:System.DateTime.Today;use IClock.UtcNow

@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>RigSight</AssemblyName>
+    <RootNamespace>RigSight.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <StartupObject>RigSight.App.Program</StartupObject>
+    <ApplicationIcon>Assets\RigSight.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RigSight.Core\RigSight.Core.csproj" />
+    <ProjectReference Include="..\RigSight.Sensors\RigSight.Sensors.csproj" />
+    <PackageReference Include="H.NotifyIcon.Wpf" />
+    <PackageReference Include="Serilog.Sinks.File" />
+    <InternalsVisibleTo Include="RigSight.Shots" />
+    <InternalsVisibleTo Include="RigSight.App.Tests" />
+    <Resource Include="Assets\RigSight-256.png" />
+    <Content Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+</Project>

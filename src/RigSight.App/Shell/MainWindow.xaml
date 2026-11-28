@@ -1,0 +1,139 @@
+<Window x:Class="RigSight.App.Shell.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:RigSight.App.Shell"
+        x:Name="Root"
+        Title="RigSight"
+        Width="1280" Height="860" MinWidth="1024" MinHeight="700"
+        Background="{DynamicResource Brush.Bg}"
+        FontFamily="{DynamicResource Font.Body}"
+        FontSize="{DynamicResource Type.Body}"
+        Foreground="{DynamicResource Brush.Text}"
+        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True"
+        AutomationProperties.AutomationId="Main.Window">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="32" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+  </WindowChrome.WindowChrome>
+
+  <!-- 最大化すると枠の分だけ画面の外にはみ出すので、その分を内側の余白で戻す -->
+  <Border x:Name="Frame" Background="{DynamicResource Brush.Bg}" BorderBrush="{DynamicResource Brush.Stroke}" BorderThickness="{DynamicResource Border.Line}">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="32" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <!-- タイトルバー -->
+      <Grid Grid.Row="0" Background="{DynamicResource Brush.Side}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+          <Image Source="pack://application:,,,/RigSight;component/Assets/RigSight-256.png" Width="16" Height="16" RenderOptions.BitmapScalingMode="HighQuality" />
+          <TextBlock x:Name="TitleText" Text="RigSight" Margin="8,0,0,0" VerticalAlignment="Center"
+                     FontSize="{DynamicResource Type.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+          <Button x:Name="MinimizeButton" Style="{DynamicResource Style.Button.Caption}" Click="OnMinimize"
+                  AutomationProperties.AutomationId="Main.Minimize" AutomationProperties.Name="最小化" ToolTip="最小化">
+            <Path Data="{StaticResource Icon.Window.Minimize}" Width="12" Height="12" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" />
+          </Button>
+          <Button x:Name="MaximizeButton" Style="{DynamicResource Style.Button.Caption}" Click="OnMaximize"
+                  AutomationProperties.AutomationId="Main.Maximize" AutomationProperties.Name="最大化" ToolTip="最大化">
+            <Path x:Name="MaximizeIcon" Data="{StaticResource Icon.Window.Maximize}" Width="12" Height="12" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" />
+          </Button>
+          <Button x:Name="CloseButton" Style="{DynamicResource Style.Button.CaptionClose}" Click="OnClose"
+                  AutomationProperties.AutomationId="Main.Close" AutomationProperties.Name="閉じる" ToolTip="閉じる">
+            <Path Data="{StaticResource Icon.Window.Close}" Width="12" Height="12" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" />
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="220" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ナビゲーション -->
+        <Border Grid.Column="0" Background="{DynamicResource Brush.Side}" BorderBrush="{DynamicResource Brush.Stroke}" BorderThickness="0,0,1,0">
+          <ListBox x:Name="Nav" Style="{DynamicResource Style.Nav}" ItemContainerStyle="{DynamicResource Style.NavItem}"
+                   SelectionChanged="OnNavSelectionChanged" KeyboardNavigation.TabNavigation="Once" TabIndex="0"
+                   AutomationProperties.AutomationId="Main.Nav" AutomationProperties.Name="画面の切り替え">
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="{x:Type shell:NavEntry}">
+                <StackPanel Orientation="Horizontal" AutomationProperties.AutomationId="{Binding AutomationId}">
+                  <Path Data="{Binding Icon}" Width="24" Height="24" Stretch="None" StrokeThickness="1.6"
+                        StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                        Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}">
+                    <Path.LayoutTransform>
+                      <ScaleTransform ScaleX="0.75" ScaleY="0.75" />
+                    </Path.LayoutTransform>
+                  </Path>
+                  <TextBlock Text="{Binding Title}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
+
+        <Grid Grid.Column="1">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="32" />
+          </Grid.RowDefinitions>
+
+          <!-- 上部の帯(PawnIO 未導入・ログ停止・代表センサーの案内など) -->
+          <ItemsControl x:Name="Banners" Grid.Row="0" Focusable="False" AutomationProperties.AutomationId="Main.Banners">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="{x:Type shell:BannerItem}">
+                <Border x:Name="Band" MinHeight="36" Padding="16,6" Background="{DynamicResource Brush.Surface}"
+                        BorderBrush="{DynamicResource Brush.Stroke}" BorderThickness="0,0,0,1">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Command="{Binding Action}" Margin="12,0,0,0"
+                            Style="{DynamicResource Style.Button.Small}" Visibility="{Binding ActionVisibility}" />
+                    <Path x:Name="BandIcon" DockPanel.Dock="Left" Data="{StaticResource Icon.Info}" Width="24" Height="24" Stretch="None"
+                          StrokeThickness="1.6" Stroke="{DynamicResource Brush.Sub}" VerticalAlignment="Center">
+                      <Path.LayoutTransform>
+                        <ScaleTransform ScaleX="0.7" ScaleY="0.7" />
+                      </Path.LayoutTransform>
+                    </Path>
+                    <TextBlock x:Name="BandText" Text="{Binding Text}" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Brush.Text}" FontSize="{DynamicResource Type.Table}" />
+                  </DockPanel>
+                </Border>
+                <DataTemplate.Triggers>
+                  <DataTrigger Binding="{Binding IsNote}" Value="True">
+                    <Setter TargetName="Band" Property="Background" Value="{DynamicResource Brush.Note.Bg}" />
+                    <Setter TargetName="Band" Property="BorderBrush" Value="{DynamicResource Brush.Note.Stroke}" />
+                    <Setter TargetName="BandText" Property="Foreground" Value="{DynamicResource Brush.Note.Text}" />
+                    <Setter TargetName="BandIcon" Property="Stroke" Value="{DynamicResource Brush.Note.Text}" />
+                    <Setter TargetName="BandIcon" Property="Data" Value="{StaticResource Icon.Warning}" />
+                  </DataTrigger>
+                </DataTemplate.Triggers>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- 中身 -->
+          <ContentControl x:Name="PageHost" Grid.Row="1" Margin="24,20" Focusable="False" TabIndex="1" />
+
+          <!-- ステータスバー -->
+          <Border Grid.Row="2" BorderBrush="{DynamicResource Brush.Stroke}" BorderThickness="0,1,0,0" Padding="24,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" AutomationProperties.AutomationId="Main.Status">
+              <TextBlock x:Name="StatusInterval" Style="{DynamicResource Style.Text.Caption}" AutomationProperties.AutomationId="Main.Status.Interval" />
+              <TextBlock x:Name="StatusLast" Style="{DynamicResource Style.Text.Caption}" Margin="20,0,0,0" AutomationProperties.AutomationId="Main.Status.Last" />
+              <TextBlock x:Name="StatusLog" Style="{DynamicResource Style.Text.Caption}" Margin="20,0,0,0" AutomationProperties.AutomationId="Main.Status.Log" />
+              <TextBlock x:Name="StatusHealth" Style="{DynamicResource Style.Text.Caption}" Margin="20,0,0,0" Foreground="{DynamicResource Brush.Warn}"
+                         AutomationProperties.AutomationId="Main.Status.Health" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>

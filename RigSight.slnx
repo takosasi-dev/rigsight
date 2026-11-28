@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RigSight.App/RigSight.App.csproj" />
+    <Project Path="src/RigSight.Core/RigSight.Core.csproj" />
+    <Project Path="src/RigSight.Probe/RigSight.Probe.csproj" />
+    <Project Path="src/RigSight.Sensors/RigSight.Sensors.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RigSight.App.Tests/RigSight.App.Tests.csproj" />
+    <Project Path="tests/RigSight.Core.Tests/RigSight.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/RigSight.Shots/RigSight.Shots.csproj" />
+  </Folder>
+</Solution>

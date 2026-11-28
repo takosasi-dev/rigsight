@@ -1,0 +1,184 @@
+<!-- アラート(SCR-05。画面設計書 7.5): ルールの一覧と状態、右のパネルでルールを足す・直す。 -->
+<UserControl x:Class="RigSight.App.Pages.AlertsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:RigSight.App.Pages"
+             xmlns:settings="clr-namespace:RigSight.App.Pages.Settings"
+             SizeChanged="OnSizeChanged"
+             AutomationProperties.AutomationId="Alerts.Page">
+  <UserControl.Resources>
+    <!-- 一覧の行。列の幅は下の見出し(ListHeader)と同じにする -->
+    <DataTemplate x:Key="AlertRowTemplate" DataType="{x:Type local:AlertRow}">
+      <Grid MinHeight="40" Opacity="{Binding RowOpacity}" AutomationProperties.AutomationId="{Binding AutomationId}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="52" />
+          <ColumnDefinition Width="*" MinWidth="104" />
+          <ColumnDefinition Width="140" />
+          <ColumnDefinition Width="72" />
+          <ColumnDefinition Width="112" />
+          <ColumnDefinition Width="88" />
+          <ColumnDefinition Width="32" />
+        </Grid.ColumnDefinitions>
+        <CheckBox Grid.Column="0" Style="{DynamicResource Style.Switch}" IsChecked="{Binding Enabled, Mode=OneWay}" Click="OnToggle"
+                  VerticalAlignment="Center" AutomationProperties.Name="{Binding ToggleName}" />
+        <TextBlock Grid.Column="1" Text="{Binding SensorName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"
+                   ToolTip="{Binding SensorName}" FontSize="{DynamicResource Type.Table}" />
+        <TextBlock Grid.Column="2" Text="{Binding Condition}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"
+                   FontSize="{DynamicResource Type.Table}" Typography.NumeralAlignment="Tabular" />
+        <TextBlock Grid.Column="3" Text="{Binding ClearText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"
+                   FontSize="{DynamicResource Type.Table}" Typography.NumeralAlignment="Tabular" />
+        <TextBlock x:Name="StateText" Grid.Column="4" Text="{Binding StateText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"
+                   FontSize="{DynamicResource Type.Table}" Foreground="{DynamicResource Brush.Sub}" />
+        <TextBlock Grid.Column="5" Text="{Binding LastFired}" VerticalAlignment="Center" FontSize="{DynamicResource Type.Table}"
+                   Typography.NumeralAlignment="Tabular" />
+        <Button Grid.Column="6" Style="{DynamicResource Style.Button.Icon}" Click="OnDelete" ToolTip="消す"
+                AutomationProperties.Name="{Binding DeleteName}" VerticalAlignment="Center" Width="28" Height="28" Padding="0">
+          <Path Data="{StaticResource Icon.Trash}" Width="24" Height="24" Stretch="None" StrokeThickness="1.6"
+                StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+            <Path.LayoutTransform>
+              <ScaleTransform ScaleX="0.7" ScaleY="0.7" />
+            </Path.LayoutTransform>
+          </Path>
+        </Button>
+      </Grid>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding State}" Value="Pending">
+          <Setter TargetName="StateText" Property="Foreground" Value="{DynamicResource Brush.Warn}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding State}" Value="Firing">
+          <Setter TargetName="StateText" Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+          <Setter TargetName="StateText" Property="FontWeight" Value="Bold" />
+        </DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,16">
+      <TextBlock DockPanel.Dock="Left" Text="アラート" Style="{DynamicResource Style.Text.Title}" VerticalAlignment="Center" />
+      <Button x:Name="AlertsAdd" DockPanel.Dock="Right" Content="ルールを足す" Style="{DynamicResource Style.Button.Primary}" Click="OnAdd"
+              MinWidth="112" AutomationProperties.AutomationId="Alerts.Add" />
+      <TextBlock x:Name="LimitText" DockPanel.Dock="Right" Text="ルールは 32 個までです" Style="{DynamicResource Style.Text.Caption}"
+                 VerticalAlignment="Center" Margin="0,0,12,0" Visibility="Collapsed" AutomationProperties.AutomationId="Alerts.Limit" />
+    </DockPanel>
+
+    <TextBlock x:Name="SaveError" Grid.Row="1" Style="{DynamicResource Style.Text.Error}" Foreground="{DynamicResource Brush.Danger}"
+               TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed" AutomationProperties.AutomationId="Alerts.SaveError" />
+
+    <Grid x:Name="Body" Grid.Row="2">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <Grid x:Name="ListArea" Grid.Column="0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <!-- 見出しは一覧の行と同じ部品(ListBoxItem)に入れて、行と同じ内側の余白にそろえる -->
+        <ListBoxItem x:Name="ListHeader" Grid.Row="0" Style="{DynamicResource Style.ListRow}" IsHitTestVisible="False" Focusable="False"
+                     HorizontalContentAlignment="Stretch" Margin="1,0" Background="{DynamicResource Brush.Transparent}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="52" />
+              <ColumnDefinition Width="*" MinWidth="104" />
+              <ColumnDefinition Width="140" />
+              <ColumnDefinition Width="72" />
+              <ColumnDefinition Width="112" />
+              <ColumnDefinition Width="88" />
+              <ColumnDefinition Width="32" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="有効" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+            <TextBlock Grid.Column="1" Text="センサー" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+            <TextBlock Grid.Column="2" Text="条件" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+            <TextBlock Grid.Column="3" Text="解除値" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+            <TextBlock Grid.Column="4" Text="状態" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+            <TextBlock Grid.Column="5" Text="最後の発報" Style="{DynamicResource Style.Text.Caption}" Foreground="{DynamicResource Brush.Sub}" />
+          </Grid>
+        </ListBoxItem>
+        <ListBox x:Name="AlertsList" Grid.Row="1" Style="{DynamicResource Style.List}" ItemContainerStyle="{DynamicResource Style.ListRow}"
+                 ItemTemplate="{StaticResource AlertRowTemplate}" HorizontalContentAlignment="Stretch"
+                 Background="{DynamicResource Brush.Surface}" Foreground="{DynamicResource Brush.Text}" BorderBrush="{DynamicResource Brush.Stroke}"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
+                 SelectionMode="Single" SelectionChanged="OnSelectionChanged" PreviewKeyDown="OnListKeyDown"
+                 AutomationProperties.AutomationId="Alerts.List" AutomationProperties.Name="ルールの一覧" />
+      </Grid>
+
+      <StackPanel x:Name="EmptyState" Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                  AutomationProperties.AutomationId="Alerts.Empty">
+        <TextBlock Text="ルールはまだありません" Style="{DynamicResource Style.Text.Body}" Foreground="{DynamicResource Brush.Sub}" HorizontalAlignment="Center" />
+        <Button Content="ルールを足す" Click="OnAdd" Margin="0,12,0,0" HorizontalAlignment="Center" MinWidth="112"
+                Style="{DynamicResource Style.Button.Primary}" AutomationProperties.AutomationId="Alerts.EmptyAdd" />
+      </StackPanel>
+
+      <!-- 右のパネル(幅 340)。狭いときは一覧の代わりに出す -->
+      <Border x:Name="AlertsEditor" Grid.Column="1" Width="340" Margin="16,0,0,0" Visibility="Collapsed"
+              Style="{DynamicResource Style.Panel}" Background="{DynamicResource Brush.Surface}"
+              BorderBrush="{DynamicResource Brush.Stroke}" BorderThickness="{DynamicResource Border.Card}" CornerRadius="{DynamicResource Radius.Card}"
+              AutomationProperties.AutomationId="Alerts.Editor">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel Margin="0,0,12,4">
+              <TextBlock x:Name="EditorTitle" Style="{DynamicResource Style.Text.Heading}" FontWeight="SemiBold" Margin="0,0,0,16" />
+
+              <TextBlock Text="センサー" Style="{DynamicResource Style.Text.Body}" Margin="0,0,0,8" />
+              <settings:SensorPicker x:Name="Picker" AutomationProperties.AutomationId="Alerts.Editor.Sensor" />
+              <TextBlock x:Name="SensorError" Style="{DynamicResource Style.Text.Error}" Foreground="{DynamicResource Brush.Danger}" Visibility="Collapsed" Margin="0,4,0,0" />
+
+              <TextBlock Text="条件" Style="{DynamicResource Style.Text.Body}" Margin="0,20,0,8" />
+              <ContentControl x:Name="ComparisonHost" Focusable="False" />
+
+              <TextBlock Text="しきい値" Style="{DynamicResource Style.Text.Body}" Margin="0,20,0,8" />
+              <StackPanel Orientation="Horizontal">
+                <TextBox x:Name="ThresholdBox" Width="120" TextChanged="OnDraftTextChanged" Typography.NumeralAlignment="Tabular"
+                         AutomationProperties.AutomationId="Alerts.Editor.Threshold" AutomationProperties.Name="しきい値" />
+                <TextBlock x:Name="ThresholdUnit" Margin="8,0,0,0" VerticalAlignment="Center" Style="{DynamicResource Style.Text.Body}" Foreground="{DynamicResource Brush.Sub}" />
+              </StackPanel>
+
+              <TextBlock Text="解除値" Style="{DynamicResource Style.Text.Body}" Margin="0,20,0,8" />
+              <StackPanel Orientation="Horizontal">
+                <TextBox x:Name="ClearBox" Width="120" TextChanged="OnClearTextChanged" Typography.NumeralAlignment="Tabular"
+                         AutomationProperties.AutomationId="Alerts.Editor.Clear" AutomationProperties.Name="解除値" />
+                <TextBlock x:Name="ClearUnit" Margin="8,0,0,0" VerticalAlignment="Center" Style="{DynamicResource Style.Text.Body}" Foreground="{DynamicResource Brush.Sub}" />
+              </StackPanel>
+              <TextBlock x:Name="ClearError" Style="{DynamicResource Style.Text.Error}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap"
+                         Visibility="Collapsed" Margin="0,4,0,0" AutomationProperties.AutomationId="Alerts.Editor.ClearError" />
+
+              <TextBlock Text="継続秒数(0〜600)" Style="{DynamicResource Style.Text.Body}" Margin="0,20,0,8" />
+              <StackPanel Orientation="Horizontal">
+                <TextBox x:Name="SustainBox" Width="120" LostKeyboardFocus="OnSecondsLostFocus" Typography.NumeralAlignment="Tabular"
+                         AutomationProperties.AutomationId="Alerts.Editor.Sustain" AutomationProperties.Name="継続秒数" />
+                <TextBlock Text="秒" Margin="8,0,0,0" VerticalAlignment="Center" Style="{DynamicResource Style.Text.Body}" Foreground="{DynamicResource Brush.Sub}" />
+              </StackPanel>
+
+              <TextBlock Text="再通知の間隔(0〜3600)" Style="{DynamicResource Style.Text.Body}" Margin="0,20,0,8" />
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                <TextBox x:Name="CooldownBox" Width="120" LostKeyboardFocus="OnSecondsLostFocus" Typography.NumeralAlignment="Tabular"
+                         AutomationProperties.AutomationId="Alerts.Editor.Cooldown" AutomationProperties.Name="再通知の間隔" />
+                <TextBlock Text="秒" Margin="8,0,0,0" VerticalAlignment="Center" Style="{DynamicResource Style.Text.Body}" Foreground="{DynamicResource Brush.Sub}" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="EditorSave" Content="保存" MinWidth="88" Style="{DynamicResource Style.Button.Primary}" Click="OnSave" IsDefault="False"
+                    AutomationProperties.AutomationId="Alerts.Editor.Save" />
+            <Button x:Name="EditorCancel" Content="やめる" MinWidth="88" Margin="8,0,0,0" Click="OnCancel"
+                    AutomationProperties.AutomationId="Alerts.Editor.Cancel" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

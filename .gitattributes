@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.gif binary
+*.ico binary
+*.exe binary
+CLAUDE.md export-ignore
+INTERFACES.md export-ignore
+docs/dev/** export-ignore
+tools/sync_public.py export-ignore

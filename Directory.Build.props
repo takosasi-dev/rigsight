@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030;nullable</WarningsAsErrors>
+    <Version>0.1.0</Version>
+    <Authors>takosasi-dev</Authors>
+    <Product>RigSight</Product>
+    <Copyright>Copyright (c) 2026 takosasi-dev</Copyright>
+    <SatelliteResourceLanguages>ja</SatelliteResourceLanguages>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <IsSrcProject Condition="$(MSBuildProjectDirectory.Contains('\src\'))">true</IsSrcProject>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsSrcProject)' == 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+</Project>
