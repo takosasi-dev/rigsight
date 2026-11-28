@@ -16,8 +16,6 @@ public sealed class LhmSensorSource : ISensorSource
         public DeviceKind Device { get; } = device;
         public List<(SensorKey Key, ISensor Sensor)> Sensors { get; } = sensors;
         public int Failures { get; set; }
-        /// <summary>最後に Update を呼んだ時刻(間を空けて読む区分だけが使う)。</summary>
-        public DateTime? UpdatedAt { get; set; }
         public bool Stopped => Failures >= MaxConsecutiveFailures;
     }
 
@@ -26,6 +24,11 @@ public sealed class LhmSensorSource : ISensorSource
 
     private readonly ILogger _log;
     private readonly Lock _gate = new();
+    /// <summary>ストレージの Update と、開く・閉じるが重ならないようにする錠(裏のスレッドが取る。_gate の中から取ってよく、逆はしない)。</summary>
+    private readonly Lock _storageGate = new();
+    private DateTime? _storageAt;
+    private int _storageBusy;
+    private int _generation;
     private readonly Dictionary<DeviceKind, Computer> _computers = [];
     private readonly List<HardwareEntry> _hardware = [];
     private readonly HashSet<string> _warnedTypes = [];
@@ -149,18 +152,50 @@ public sealed class LhmSensorSource : ISensorSource
             var values = new Dictionary<SensorKey, double?>(_sensors.Count);
             foreach (var entry in _hardware)
             {
-                // ストレージの読み取りは重い(実機: 4 台で 1 回 370 ms)。値はゆっくりしか変わらないので、間を空けて読み、あいだは前の値を出す
-                // ponytail: 間は固定の 10 秒。読み書きの速さを細かく見たくなったら、設定にするか速さだけ別に読む
-                var skip = entry.Device == DeviceKind.Storage && entry.UpdatedAt is { } at
-                    && utcNow >= at && utcNow - at < StorageUpdateInterval;
-                if (!skip)
-                {
-                    entry.UpdatedAt = utcNow;
-                }
-                ReadEntry(entry, values, update: !skip);
+                // ストレージの Update は重い(実機: 4 台で 1 回 370 ms)ので、取得のスレッドでは呼ばず、裏で間を空けて呼ぶ。ここでは今の値を読むだけ
+                ReadEntry(entry, values, update: entry.Device != DeviceKind.Storage);
             }
+            RefreshStorageInBackground(utcNow);
             return new SampleBatch(utcNow, values);
         }
+    }
+
+    /// <summary>ストレージを、間が空いていれば裏のスレッドで読み直す(重ねては走らせない)。_gate の中から呼ぶ。</summary>
+    // ponytail: 間は固定の 10 秒。読み書きの速さを細かく見たくなったら、設定にするか速さだけ別に読む
+    private void RefreshStorageInBackground(DateTime utcNow)
+    {
+        if (_storageAt is { } at && utcNow >= at && utcNow - at < StorageUpdateInterval)
+        {
+            return;
+        }
+        var targets = _hardware.Where(h => h.Device == DeviceKind.Storage).ToArray();
+        if (targets.Length == 0 || Interlocked.CompareExchange(ref _storageBusy, 1, 0) != 0)
+        {
+            return;
+        }
+        _storageAt = utcNow;
+        var generation = _generation;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                lock (_storageGate)
+                {
+                    // 待っている間に閉じられた・開き直された物には触らない
+                    if (generation == Volatile.Read(ref _generation))
+                    {
+                        foreach (var entry in targets)
+                        {
+                            UpdateEntry(entry);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref _storageBusy, 0);
+            }
+        });
     }
 
     /// <summary>1区分だけを更新する(採取用の所要時間の計測に使う)。</summary>
@@ -176,29 +211,49 @@ public sealed class LhmSensorSource : ISensorSource
         }
     }
 
-    private void ReadEntry(HardwareEntry entry, Dictionary<SensorKey, double?> values, bool update = true)
+    /// <summary>1ハードウェアを更新する。失敗はここで受けて数える。</summary>
+    private void UpdateEntry(HardwareEntry entry)
     {
-        var ok = !update && !entry.Stopped && entry.Failures == 0;
-        if (update && !entry.Stopped)
+        if (entry.Stopped)
         {
-            try
-            {
-                entry.Hardware.Update();
-                entry.Failures = 0;
-                ok = true;
-            }
+            return;
+        }
+        try
+        {
+            entry.Hardware.Update();
+            entry.Failures = 0;
+        }
 #pragma warning disable CA1031 // 1ハードウェアの失敗を局所化する所(E-2)
-            catch (Exception ex)
+        catch (Exception ex)
 #pragma warning restore CA1031
+        {
+            entry.Failures++;
+            _log.Warning(ex, "{Name} の更新に失敗しました({Count} 回目)", entry.Hardware.Name, entry.Failures);
+            if (entry.Stopped)
             {
-                entry.Failures++;
-                _log.Warning(ex, "{Name} の更新に失敗しました({Count} 回目)", entry.Hardware.Name, entry.Failures);
-                if (entry.Stopped)
-                {
-                    _log.Error("{Name} は 10 回続けて失敗したため読むのをやめます(再スキャンで戻ります)", entry.Hardware.Name);
-                }
+                _log.Error("{Name} は 10 回続けて失敗したため読むのをやめます(再スキャンで戻ります)", entry.Hardware.Name);
             }
         }
+    }
+
+    private void ReadEntry(HardwareEntry entry, Dictionary<SensorKey, double?> values, bool update = true)
+    {
+        if (update)
+        {
+            if (entry.Device == DeviceKind.Storage)
+            {
+                lock (_storageGate)
+                {
+                    UpdateEntry(entry);
+                }
+            }
+            else
+            {
+                UpdateEntry(entry);
+            }
+        }
+        // 直前の更新が失敗した物は値なし(成功すれば Failures は 0 に戻る)
+        var ok = entry.Failures == 0;
         foreach (var (key, sensor) in entry.Sensors)
         {
             float? v = ok ? sensor.Value : null;
@@ -213,6 +268,17 @@ public sealed class LhmSensorSource : ISensorSource
     }
 
     private void CloseAll()
+    {
+        // 裏のストレージの更新が終わるのを待ってから閉じる。これより後に始まる更新は、世代が違うので何もしない
+        lock (_storageGate)
+        {
+            Interlocked.Increment(ref _generation);
+            _storageAt = null;
+            CloseAllCore();
+        }
+    }
+
+    private void CloseAllCore()
     {
         foreach (var (device, computer) in _computers)
         {

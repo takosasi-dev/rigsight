@@ -111,6 +111,7 @@ public sealed class AppHost
         // 設定のページが、自動起動のタスクとホットキーの登録の成否を読めるようにつなぐ
         Pages.SettingsPage.AutoStart = AutoStart;
         Pages.SettingsPage.HotkeyFailures = () => hotkeys.Failures;
+        Pages.SettingsPage.HotkeyCapturing = hotkeys.SetSuspended;
         Pages.Settings.AboutView.Updates = services.Updates;
         Task.Run(AutoStart.Refresh);
         services.Start();

@@ -79,7 +79,7 @@ PawnIO is a kernel driver. Decide whether to install it with the anti-cheat of t
 The released exe is not code-signed, so Windows SmartScreen may show "Windows protected your PC" the first time you run it. To check that the zip you downloaded is the one that was published, compute its SHA-256 in PowerShell and compare it with the `.sha256` file attached to the release.
 
 ```powershell
-Get-FileHash .\RigSight-v0.3.1-win-x64.zip -Algorithm SHA256
+Get-FileHash .\RigSight-v0.3.2-win-x64.zip -Algorithm SHA256
 ```
 
 ## Install and run
@@ -116,7 +116,7 @@ The energy figure is an estimate that adds up the CPU and GPU power sensors. It 
 
 ## Status
 
-The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version (v0.3.1), this is what has been verified.
+The change history is in [CHANGELOG.md](CHANGELOG.md). As of the current version (v0.3.2), this is what has been verified.
 
 | Area | State |
 |---|---|

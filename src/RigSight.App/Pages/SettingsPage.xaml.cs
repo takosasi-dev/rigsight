@@ -34,6 +34,9 @@ public partial class SettingsPage : UserControl, IPage
     /// <summary>登録に失敗しているホットキーの設定の名前(HotkeySettings のプロパティ名。例: "OverlayToggle")。</summary>
     public static Func<IReadOnlyCollection<string>>? HotkeyFailures { get; set; }
 
+    /// <summary>ホットキーの欄で組み合わせを押している間(true)は、登録済みのホットキーを止めてもらう(常駐の側がつなぐ)。</summary>
+    public static Action<bool>? HotkeyCapturing { get; set; }
+
     public static IReadOnlyList<SettingsEntry> Entries { get; } =
     [
         new(SettingsSection.General, "一般"),
@@ -115,7 +118,7 @@ public partial class SettingsPage : UserControl, IPage
             SettingsSection.SamplingAndLog => new LogSettingsView(_context),
             SettingsSection.Skin => new SkinSettingsView(_context),
             SettingsSection.TrayAndAutoStart => new TraySettingsView(_context, AutoStart),
-            SettingsSection.Hotkeys => new HotkeySettingsView(_context, HotkeyFailures),
+            SettingsSection.Hotkeys => new HotkeySettingsView(_context, HotkeyFailures, HotkeyCapturing),
             SettingsSection.Mini => new MiniSettingsView(_services),
             SettingsSection.Overlay => new OverlaySettingsView(_services),
             SettingsSection.SessionsAndDiagnosis => new SessionSettingsView(_context),

@@ -51,8 +51,36 @@ public sealed class HotkeyService : IDisposable
     /// <summary>Failures が変わった。</summary>
     public event Action? FailuresChanged;
 
+    private bool _suspended;
+
+    /// <summary>設定の欄で組み合わせを押している間は、全部の登録を外す(押したキーが欄に届くように。動作も起こさない)。戻すと今の設定で登録し直す。</summary>
+    public void SetSuspended(bool suspended)
+    {
+        if (_suspended == suspended)
+        {
+            return;
+        }
+        _suspended = suspended;
+        if (suspended)
+        {
+            foreach (var id in _registered.ToList())
+            {
+                Unregister(id);
+            }
+            _applied.Clear();
+        }
+        else
+        {
+            Apply();
+        }
+    }
+
     private void Apply()
     {
+        if (_suspended)
+        {
+            return;
+        }
         var hotkeys = _services.Settings.Hotkeys;
         var changed = _bindings.Where(b => _applied.GetValueOrDefault(b.Name) != b.Read(hotkeys)).ToList();
         if (changed.Count == 0)

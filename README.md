@@ -77,7 +77,7 @@ PawnIO はカーネルドライバです。入れるかどうかは、遊ぶゲ�
 配布している exe にはコード署名をしていないため、初めて起動するときに Windows の SmartScreen が「PC を保護しました」と表示することがあります。ダウンロードした zip が配布した物と同じかは、PowerShell で SHA-256 を出し、Releases に置いてある `.sha256` のファイルの値と比べて確かめられます。
 
 ```powershell
-Get-FileHash .\RigSight-v0.3.1-win-x64.zip -Algorithm SHA256
+Get-FileHash .\RigSight-v0.3.2-win-x64.zip -Algorithm SHA256
 ```
 
 ## インストールと実行
@@ -114,7 +114,7 @@ dotnet test
 
 ## 開発状況
 
-変更の履歴は [CHANGELOG.md](CHANGELOG.md) にあります。今の版(v0.3.1)で確かめてある範囲は次のとおりです。
+変更の履歴は [CHANGELOG.md](CHANGELOG.md) にあります。今の版(v0.3.2)で確かめてある範囲は次のとおりです。
 
 | 範囲 | 状態 |
 |---|---|
