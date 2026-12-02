@@ -1,5 +1,7 @@
 # RigSight
 
+![RigSight: a CPU chip and a round temperature gauge whose needle swings toward the red marks](docs/hero.png)
+
 [日本語](README.md)
 
 > **The user interface is in Japanese only.**

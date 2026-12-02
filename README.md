@@ -1,5 +1,7 @@
 # RigSight
 
+![RigSight。CPU のチップと、針が赤い目盛りへ振れた温度の丸い計器](docs/hero.png)
+
 [English](README.en.md)
 
 Windows の PC の CPU・GPU・マザーボード・メモリ・ストレージの状態を、日本語の画面とグラフで見る常駐ソフトです。センサーの値は読むだけで、ハードウェアの設定(ファン・クロック・電圧)は一切変えません。
